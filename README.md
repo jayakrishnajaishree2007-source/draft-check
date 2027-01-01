@@ -16,6 +16,8 @@ One-page plagiarism checker, AI-writing checker and humaniser for papers.
 
 **As a website:** it is a static page. In the repo settings, open Pages and deploy from the `main` branch, root folder. Paper search, file comparison, scanned PDFs and reference checks work for everyone. The web check, AI check and Humanise need the visitor's own Claude API key, which is kept only until the tab closes.
 
+Security: a strict content security policy lets the site run only its own bundled code (`vendor/`) and contact only OpenAlex, Anthropic and Google Fonts. There is no server, no analytics and no stored drafts. Never put an API key in this repo.
+
 **As a Claude artifact:** ask Claude to publish `index.html` and `ocr-eng.json` with these capabilities. No API key is needed.
 
 ```json
@@ -41,4 +43,4 @@ python tests/test_app.py
 
 ## Credits
 
-Writing rules adapted from [blader/humanizer](https://github.com/blader/humanizer). File comparison follows the approach in [blingenf/copydetect](https://github.com/blingenf/copydetect). Both MIT, see `THIRD_PARTY_LICENSES`. `ocr-eng.json` holds the English Tesseract language data (Apache-2.0).
+Writing rules adapted from [blader/humanizer](https://github.com/blader/humanizer). File comparison follows the approach in [blingenf/copydetect](https://github.com/blingenf/copydetect). Both MIT, see `THIRD_PARTY_LICENSES`. Bundled libraries: `vendor/LICENSES.txt`. `ocr-eng.json` holds the English Tesseract language data (Apache-2.0).

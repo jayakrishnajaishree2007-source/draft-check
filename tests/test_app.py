@@ -28,14 +28,22 @@ const mcp={callTool:async(s,t,a)=>{window.oa=(window.oa||0)+1;const u=new URL(a.
  const hit=q.some(x=>/measured throughput on/.test(x)||/encrypt traffic/.test(x));const body={meta:{count:hit?2:0},results:hit&&!one?[{id:'https://openalex.org/W1',doi:'https://doi.org/10.1/x',title:'VPN study',publication_year:2019,abstract_inverted_index:{Virtual:[0]}}]:[]};
  return{payload:null,content:[{type:'text',text:JSON.stringify({rawHtml:JSON.stringify(body),metadata:{statusCode:200}})}]}}};
 window.claude={use:async n=>({mcp:window.useMcp?mcp:null,sample:s,db,user:{id:async()=>'u1'},downloads:{save:async r=>{window.saved=[...new Uint8Array(await r.data.arrayBuffer())]}}})[n]||null}})()'''
+def wait(q,rx):
+    # no wait_for_function here: the site's own rules block eval
+    import re,time
+    for _ in range(450):
+        if re.search(rx,q.inner_text('#msg')): return
+        time.sleep(.2)
+    raise AssertionError(q.inner_text('#msg'))
 def done(g): g.wait_for_function("/^Done|limit/.test(msg.textContent)")
 with sync_playwright() as p:
     b=p.chromium.launch();x=b.new_context(viewport={'width':390,'height':844});g=x.new_page();err=[]
     g.on('pageerror',lambda e:err.append(str(e)))
     def route(r):
         u=r.request.url;n=u.split('/')[-1];h={'access-control-allow-origin':'*'}
-        if n in L:r.fulfill(body=rd(*L[n]),content_type='text/javascript',headers=h)
-        elif n.startswith('tesseract-core'):r.fulfill(body=rd('tesseract.js-core-5.1.1.tgz',n),content_type='text/javascript',headers=h)
+        if '/vendor/' not in u and n in L:r.fulfill(body=rd(*L[n]),content_type='text/javascript',headers=h)
+        elif '/vendor/' not in u and n.startswith('tesseract-core'):r.fulfill(body=rd('tesseract.js-core-5.1.1.tgz',n),content_type='text/javascript',headers=h)
+        elif '/vendor/' in u: r.fulfill(body=(H/'vendor'/n).read_bytes(),content_type='text/javascript')
         elif u.startswith('http://localhost'):r.fulfill(body=(H/(n or 'index.html')).read_bytes(),content_type='application/json' if n.endswith('json') else 'text/html')
         else:r.abort()
     x.route('**/*',route);g.add_init_script(MOCK);g.goto('http://localhost/')
@@ -64,10 +72,14 @@ with sync_playwright() as p:
         import json as J
         o={'checked':[int(n) for n in N],'matches':[]} if 'web_search' in r.request.post_data else [{'n':int(n),'score':10,'why':'ok','text':'x','change':''} for n in N]
         r.fulfill(json={'content':[{'type':'text','text':'Here:\n'+J.dumps(o)}],'stop_reason':'end_turn'},headers={'access-control-allow-origin':'*'})
+    out=[];q.on('request',lambda r:out.append(r.url));csp=[];q.on('console',lambda m:'Content Security' in m.text and csp.append(m.text))
     q.route('https://api.openalex.org/**',oa);q.route('https://api.anthropic.com/**',api)
     q.add_init_script("Object.defineProperty(window,'claude',{writable:true,configurable:true,value:undefined})");q.goto('http://localhost/');q.evaluate('localStorage.clear()');q.reload();q.wait_for_selector('#oaD:visible')
-    q.set_input_files('#file',str(O/'a.pdf'));q.wait_for_function("/Ready to check/.test(msg.textContent)");print('web:',q.inner_text('#est'));q.screenshot(path=str(O/'web.png'));q.click('#run');q.wait_for_function("/^Done. Searched/.test(msg.textContent)");assert len(seen)
-    q.select_option('#depth','full');q.click('#run');print(q.inner_text('#msg'));q.locator('details.on-web summary').click();q.fill('#apiKey','k');q.click('#run');q.wait_for_function("/^Done|limit|failed|not /.test(msg.textContent)");print(q.inner_text('#msg'),q.inner_text('.scores'));assert q.evaluate("!JSON.stringify(localStorage).includes('\"k\"')");q.close()
+    q.set_input_files('#file',str(O/'a.pdf'));wait(q,r"Ready to check");print('web:',q.inner_text('#est'));q.screenshot(path=str(O/'web.png'));q.click('#run');wait(q,r"^Done. Searched");assert len(seen)
+    q.select_option('#depth','full');q.click('#run');print(q.inner_text('#msg'));q.locator('details.on-web summary').click();q.fill('#apiKey','k');q.click('#run');wait(q,r"^Done|limit|failed|not ");print(q.inner_text('#msg'),q.inner_text('.scores'));assert q.evaluate("!JSON.stringify(localStorage).includes('\"k\"')")
+    q.set_input_files('#file',str(O/'scan.pdf'));wait(q,r"Ready to check|could not|No readable");assert '30 words' in q.inner_text('#msg'),q.inner_text('#msg')
+    q.set_input_files('#file',str(O/'w.docx'));wait(q,r"Ready to check");q.evaluate("()=>{const s=document.createElement('script');s.textContent=\"try{eval('1');window.ev=1}catch{window.ev=0}\";setTimeout(()=>document.head.append(s),50)}");q.wait_for_timeout(300);assert q.evaluate('()=>window.ev')==0
+    hosts={__import__('urllib.parse').parse.urlparse(u).netloc for u in out if u.startswith('http')};print('hosts',hosts,'csp',csp);assert hosts<={'localhost','api.openalex.org','api.anthropic.com','fonts.googleapis.com','fonts.gstatic.com'};q.close()
     # accuracy test
     g.click('#tabT');w=' '.join(['plain human words about routers']*9)+'.';g.fill('#qH',w);g.fill('#qA','We delve '+w);g.fill('#qC',w);g.click('#qRun');g.wait_for_function("/^Done|could not/.test(qMsg.textContent)");print(g.inner_text('#qMsg'),g.inner_text('#qOut'))
     g.screenshot(path=str(O/'test.png'));g.click('#tabI');g.screenshot(path=str(O/'ieee.png'))

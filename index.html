@@ -18,7 +18,15 @@ button.go{background:var(--pen);border-color:var(--pen);color:var(--onpen);font-
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.small{font-size:14px;color:var(--soft)}
 html:not(.web) .on-web,html.web .in-app{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-</style><script>if(!window.claude)document.documentElement.classList.add('web')</script></head><body>
+</style><script>
+/* as a website: run only this site's own code, and talk only to the two services it needs */
+if(!window.claude){document.documentElement.classList.add('web');
+  const m=document.createElement('meta');m.httpEquiv='Content-Security-Policy';
+  m.content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; connect-src 'self' https://api.openalex.org https://api.anthropic.com; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'; object-src 'none'";
+  document.head.append(m);
+  const f=document.createElement('meta');f.name='referrer';f.content='no-referrer';document.head.append(f);
+  if(top!==self)document.documentElement.textContent='Open this page directly, not inside another site.'}
+</script></head><body>
 
 <style>
 .top{background:var(--band)}.top p{max-width:60ch}
@@ -159,15 +167,16 @@ function makeDoc(text,name){
 /* ---------- files ---------- */
 const libs={};let docx=null,orig=null;
 const lib=u=>libs[u]??=new Promise((ok,no)=>{const s=el('script');s.src=u;s.onload=ok;s.onerror=()=>{delete libs[u];no(Error('A file reader could not load. Check your connection.'))};document.head.append(s)});
-const PDF='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+/* libraries: bundled in vendor/ on the website, from the CDN inside Claude */
+const at=(f,cdn)=>window.claude?.web?new URL('vendor/'+f,location.href).href:cdn,CF='https://cdnjs.cloudflare.com/ajax/libs/',PDF=CF+'pdf.js/3.11.174/';
 const TS='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/';
 let ocrW=null;
 async function ocr(canvas){
-  if(!ocrW){say('Loading the text scanner');await lib(TS+'tesseract.min.js');
+  if(!ocrW){say('Loading the text scanner');await lib(at('tesseract.min.js',TS+'tesseract.min.js'));
     const b=(await(await fetch('ocr-eng.json')).json()).gz;
     /* the worker may not download from other sites, so hand it the language file directly */
-    const w=URL.createObjectURL(new Blob(['self.fetch=async u=>{u=String(u?.url||u);const d=u.startsWith("data:");return new Response(Uint8Array.from(atob(d?u.slice(u.indexOf(",")+1):"',b,'"),c=>c.charCodeAt(0)),{headers:{"content-type":d?"application/wasm":"application/gzip"}})};importScripts("'+TS+'worker.min.js")'],{type:'text/javascript'}));
-    ocrW=await Tesseract.createWorker('eng',1,{workerPath:w,workerBlobURL:false,corePath:'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1',cacheMethod:'none'})}
+    const w=URL.createObjectURL(new Blob(['self.fetch=async u=>{u=String(u?.url||u);const d=u.startsWith("data:");return new Response(Uint8Array.from(atob(d?u.slice(u.indexOf(",")+1):"',b,'"),c=>c.charCodeAt(0)),{headers:{"content-type":d?"application/wasm":"application/gzip"}})};importScripts("'+at('worker.min.js',TS+'worker.min.js')+'")'],{type:'text/javascript'}));
+    ocrW=await Tesseract.createWorker('eng',1,{workerPath:w,workerBlobURL:false,corePath:at('','https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1'),cacheMethod:'none'})}
   return(await ocrW.recognize(canvas)).data.text.replace(/([a-z])-\n([a-z])/g,'$1$2').replace(/([^\n])\n(?=[^\n])/g,'$1 ')}
 /* Order lines left column first when a page has two columns */
 function columns(L,W){
@@ -179,8 +188,8 @@ function columns(L,W){
   const out=[];let a=[],b=[];for(const l of[...L].sort((p,q)=>q.y-p.y||p.x-q.x)){const k=side(l);if(k===2){out.push(...a,...b,l);a=[];b=[]}else(k?b:a).push(l)}
   return[...out,...a,...b]}
 async function readPdf(buf){
-  await lib(PDF+'pdf.min.js');pdfjsLib.GlobalWorkerOptions.workerSrc=PDF+'pdf.worker.min.js';
-  const pdf=await pdfjsLib.getDocument({data:buf}).promise,pages=[];let scans=0;
+  await lib(at('pdf.min.js',PDF+'pdf.min.js'));pdfjsLib.GlobalWorkerOptions.workerSrc=at('pdf.worker.min.js',PDF+'pdf.worker.min.js');
+  const pdf=await pdfjsLib.getDocument({data:buf,isEvalSupported:false,enableXfa:false}).promise,pages=[];let scans=0;
   for(let n=1;n<=pdf.numPages;n++){
     say('Reading page '+n+' of '+pdf.numPages);
     const pg=await pdf.getPage(n),c=await pg.getTextContent(),L=[];let cur=null;
@@ -212,7 +221,7 @@ async function readPdf(buf){
 async function readFile(f){
   const x=f.name.split('.').pop().toLowerCase();
   if(x==='pdf'){const t=await readPdf(new Uint8Array(await f.arrayBuffer()));if(wc(t)<30)throw Error('No readable text was found in this PDF, even after scanning it. Paste the text instead.');return t}
-  if(x==='docx'){docx=await f.arrayBuffer();await lib('https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js');return(await mammoth.extractRawText({arrayBuffer:docx.slice(0)})).value}
+  if(x==='docx'){docx=await f.arrayBuffer();await lib(at('mammoth.browser.min.js',CF+'mammoth/1.8.0/mammoth.browser.min.js'));return(await mammoth.extractRawText({arrayBuffer:docx.slice(0)})).value}
   if(x==='txt'||x==='md')return f.text();
   throw Error('Use a PDF, .docx, .txt or .md file.')}
 
@@ -514,7 +523,7 @@ function edits(){const B=new Map;S.paras.forEach((p,i)=>{const k=p.b??'x'+i,e=B.
 $('use').onclick=()=>{const t=full(),d=makeDoc(t,S.name.replace(/ \(rewritten\)$/,'')+' (rewritten)');d.edits=edits();d.okey=S.okey||S.key;dz.scrollIntoView();check(d)};
 /* change only the edited paragraphs inside the person's own Word file */
 async function patchDocx(buf,E){
-  await lib('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js');
+  await lib(at('jszip.min.js',CF+'jszip/3.10.1/jszip.min.js'));
   const z=await JSZip.loadAsync(buf),f='word/document.xml',X=new DOMParser().parseFromString(await z.file(f).async('string'),'application/xml'),W='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
   const flat=t=>t.replace(/\s+/g,' ').trim(),M=new Map(E.map(([a,b])=>[flat(a),b]));let done=0;
   for(const P of[...X.getElementsByTagNameNS(W,'p')]){const T=[...P.getElementsByTagNameNS(W,'t')],k=flat(T.map(t=>t.textContent).join(''));if(!M.has(k))continue;
@@ -526,7 +535,7 @@ $('dl').onclick=async()=>{const b=$('dl');b.disabled=true;try{
   const fn=(S.name.replace(/\.\w+( \(rewritten\))?$/,'').replace(/[^\w ()-]/g,' ').trim()||'draft')+' humanised.docx';
   if(orig&&orig.key===(S.okey||S.key)){const r=await patchDocx(orig.buf.slice(0),edits());await downloads.save({filename:fn,data:r.blob});
     $('dMsg').textContent='Your Word layout, images and tables were kept.'+(r.left.length?' '+r.left.length+' edited paragraph(s) hold equations, images or linked citations and were left as they were. Paste these in by hand: '+r.left.map(x=>'“'+x.slice(0,60)+'…”').join(' '):'');b.disabled=false;return}
-  await lib('https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js');const x=window.docx;
+  await lib(at('docx.umd.js','https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js'));const x=window.docx;
   const d=new x.Document({styles:{default:{document:{run:{font:'Times New Roman',size:24}}}},sections:[{children:S.paras.map(p=>new x.Paragraph({spacing:{after:200,line:320},children:[new x.TextRun({text:p.neu||p.text,bold:p.head})]}))}]});
   await downloads.save({filename:fn,data:await x.Packer.toBlob(d)});$('dMsg').textContent='Text only. To keep images, tables and layout, upload the Word file instead of a PDF.'}
   catch(e){if(e?.code!=='declined'){b.textContent='Download failed, use Copy'}}b.disabled=false};
