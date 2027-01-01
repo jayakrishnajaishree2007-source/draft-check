@@ -1,0 +1,8 @@
+<!DOCTYPE html><meta charset=utf-8><title>probe</title><pre id=o>running</pre><script>
+const u='https://api.infini-gram.io/',o=document.getElementById('o'),L=[];
+const q=async b=>{const t=performance.now();try{const r=await fetch(u,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)});const j=await r.json();return{st:r.status,ms:Math.round(performance.now()-t),j}}catch(e){return{err:String(e)}}};
+(async()=>{for(const index of['v4_olmo-mix-1124_llama','v4_dolma-v1_7_llama','v4_piletrain_llama'])for(const query of['Recurrent models typically factor computation along the symbol','purple router sang quietly beneath seventeen umbrellas']){
+ const f=await q({index,query_type:'find',query});L.push(index+' | '+query.slice(0,20)+' | '+JSON.stringify(f).slice(0,500));
+ const s=(f.j?.segment_by_shard||[]).findIndex(x=>x[1]>x[0]);if(s>=0){const d=await q({index,query_type:'get_doc_by_rank',query,s,rank:f.j.segment_by_shard[s][0],max_disp_len:60});delete d.j?.token_ids;L.push('   DOC '+JSON.stringify(d).slice(0,1500))}o.textContent=L.join('\n\n')}
+ const t=performance.now(),R=await Promise.all(Array.from({length:30},(_,i)=>q({index:'v4_olmo-mix-1124_llama',query_type:'find',query:'the amber gateway number '+i+' measured turnips'})));L.push('burst30 '+Math.round(performance.now()-t)+'ms '+JSON.stringify(R.map(r=>r.st||r.err)));L.push('END');o.textContent=L.join('\n\n')})()
+</script>
