@@ -90,6 +90,18 @@ with sync_playwright() as p:
     q.set_input_files('#file',str(O/'scan.pdf'));wait(q,r"Ready to check|could not|No readable");assert '30 words' in q.inner_text('#msg'),q.inner_text('#msg')
     q.set_input_files('#file',str(O/'w.docx'));wait(q,r"Ready to check");q.evaluate("()=>{const s=document.createElement('script');s.textContent=\"try{eval('1');window.ev=1}catch{window.ev=0}\";setTimeout(()=>document.head.append(s),50)}");q.wait_for_timeout(300);assert q.evaluate('()=>window.ev')==0
     hosts={__import__('urllib.parse').parse.urlparse(u).netloc for u in out if u.startswith('http')};print('hosts',hosts,'csp',csp);assert hosts<={'localhost','api.openalex.org','api.anthropic.com','fonts.googleapis.com','fonts.gstatic.com'};q.close()
+    # website with the infini-gram relay switched on
+    R='https://relay.example';v=x.new_page();v.on('pageerror',lambda e:err.append(str(e)));v.on('console',lambda m:'Content Security' in m.text and err.append(m.text));sent=[]
+    def rel(r):
+        h={'access-control-allow-origin':'*','access-control-allow-headers':'*'}
+        if r.request.method=='OPTIONS':r.fulfill(status=204,headers=h);return
+        Q=r.request.post_data_json['q'];sent.append(Q);assert len(Q)<=20
+        r.fulfill(json={'r':[{'n':3,'s':['https://blog.example/vpn']} if 'encrypt traffic' in z else {'n':-1,'s':[]} if 'seven umbrellas' in z else {'n':0,'s':[]} for z in Q]},headers=h)
+    v.route(R+'/**',rel);v.route('http://localhost/',lambda r:r.fulfill(body=(H/'index.html').read_text().replace("const RELAY='';","const RELAY='"+R+"';") if "const RELAY='';" in (H/'index.html').read_text() else __import__('re').sub("const RELAY='[^']*'","const RELAY='"+R+"'",(H/'index.html').read_text()),content_type='text/html'))
+    v.route('https://api.openalex.org/**',lambda r:err.append('OpenAlex was called'))
+    v.add_init_script("Object.defineProperty(window,'claude',{writable:true,configurable:true,value:undefined})");v.goto('http://localhost/');v.evaluate('()=>localStorage.clear()');v.reload();v.wait_for_timeout(300)
+    v.set_input_files('#file',str(O/'a.pdf'));wait(v,'Ready to check');print('relay:',v.inner_text('#est'));v.screenshot(path=str(O/'relay.png'));v.click('#run');wait(v,'^Done');print(v.inner_text('#msg'),v.inner_text('#tCopy'),v.inner_text('#srcs')[:120],len(sent));assert '12 matched' in v.inner_text('#tCopy')
+    v.click('#new');v.click('#pd summary');v.fill('#paste','Somebody left seven umbrellas beside the gate during rain. Nobody came back to collect any of them later that week.');v.click('#run');wait(v,'could not be searched|steps failed');print(v.inner_text('#msg'));v.close()
     # accuracy test
     g.click('#tabT');w=' '.join(['plain human words about routers']*9)+'.';g.fill('#qH',w);g.fill('#qA','We delve '+w);g.fill('#qC',w);g.click('#qRun');g.wait_for_function("/^Done|could not/.test(qMsg.textContent)");print(g.inner_text('#qMsg'),g.inner_text('#qOut'))
     g.screenshot(path=str(O/'test.png'));g.click('#tabI');g.screenshot(path=str(O/'ieee.png'))
