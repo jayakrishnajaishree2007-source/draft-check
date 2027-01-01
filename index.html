@@ -16,8 +16,9 @@ button,select{min-height:44px;padding:8px 16px;border:1.5px solid var(--ink);bor
 button.go{background:var(--pen);border-color:var(--pen);color:var(--onpen);font-weight:700}button:disabled{opacity:.45;cursor:default}
 :focus-visible{outline:3px solid var(--pen);outline-offset:2px}[hidden]{display:none!important}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.small{font-size:14px;color:var(--soft)}
+html:not(.web) .on-web,html.web .in-app{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-</style></head><body>
+</style><script>if(!window.claude)document.documentElement.classList.add('web')</script></head><body>
 
 <style>
 .top{background:var(--band)}.top p{max-width:60ch}
@@ -36,13 +37,16 @@ progress{width:100%;height:10px;accent-color:var(--pen);margin-top:12px}
 <label class="file"><input type="file" id="file" accept=".pdf,.docx,.txt,.md"><span id="fname">Choose a PDF, Word or text file</span></label>
 <textarea id="paste" aria-label="Paste text" placeholder="Or paste your text here"></textarea>
 <div class="row"><label for="depth">Web check</label>
-<select id="depth"><option value="full" selected>Full paper, every sentence</option><option value="deep">Full paper plus reworded copying</option><option value="papers">Research papers only, no Claude limit</option><option value="30">Quick sample, 30 sentences</option><option value="private">Private, my files only</option></select>
+<select id="depth"><option value="full" selected>Full paper, every sentence</option><option value="deep">Full paper plus reworded copying</option><option value="papers">Research papers only, no Claude needed</option><option value="30">Quick sample, 30 sentences</option><option value="private">Private, my files only</option></select>
 <button class="go" id="run">Check my draft</button><button id="more" hidden>Finish remaining</button><button id="stop" hidden>Stop</button></div>
 <label class="small" style="display:flex;gap:8px;align-items:center;min-height:44px"><input type="checkbox" id="fresh" style="width:20px;height:20px"> Ignore saved results and check from scratch</label>
 <label class="small" id="oaL" hidden style="display:flex;gap:8px;align-items:center;min-height:44px"><input type="checkbox" id="oa" checked style="width:20px;height:20px"> Also search inside 72 million research papers</label>
-<details id="oaD" hidden style="margin-bottom:8px"><summary class="small" style="min-height:44px;padding:10px 0;cursor:pointer">Paper search key (free, needed for full papers)</summary>
-<p class="small">Get a free key at <a href="https://openalex.org/settings/api" target="_blank" rel="noopener">openalex.org/settings/api</a>. It covers about 1,000 searches a day. The key stays in this browser and is used only for these searches, which run through your Firecrawl connector at 1 credit each.</p>
+<details id="oaD" hidden style="margin-bottom:8px"><summary class="small" style="min-height:44px;padding:10px 0;cursor:pointer">Paper search key (free, for full papers)</summary>
+<p class="small">Get a free key at <a href="https://openalex.org/settings/api" target="_blank" rel="noopener">openalex.org/settings/api</a>. It covers about 1,000 searches a day. The key stays in this browser and is used only for these searches<span class="in-app">, which run through your Firecrawl connector at 1 credit each</span>.<span class="on-web"> Without a key you get about 100 searches a day.</span></p>
 <input id="oaKey" autocomplete="off" spellcheck="false" aria-label="OpenAlex key" placeholder="Paste your OpenAlex key" style="width:100%;min-height:44px;padding:8px 12px;border:1.5px solid var(--line);border-radius:6px;background:var(--bg);font-size:16px"></details>
+<details class="on-web" style="margin-bottom:8px"><summary class="small" style="min-height:44px;padding:10px 0;cursor:pointer">Claude API key (for AI check, web check and Humanise)</summary>
+<p class="small">Research paper search and file comparison work without this. The other checks need your own paid key from <a href="https://platform.claude.com" target="_blank" rel="noopener">platform.claude.com</a>, and each check is billed to you. The key is sent only to Anthropic and is forgotten when you close this tab. Set a low spending limit, and don't use this on a shared computer.</p>
+<input type="password" id="apiKey" autocomplete="off" spellcheck="false" aria-label="Claude API key" placeholder="Paste your Claude API key" style="width:100%;min-height:44px;padding:8px 12px;border:1.5px solid var(--line);border-radius:6px;background:var(--bg);font-size:16px"></details>
 <p class="small" id="est" style="margin:0"></p>
 <progress id="bar" max="1" value="0" hidden></progress><p id="msg" role="status"></p>
 </div><details id="hist" hidden style="margin-top:16px"><summary style="min-height:44px;padding:10px 0;cursor:pointer;font-weight:700">Saved reports</summary><div id="hl"></div></details></div></header>
@@ -92,18 +96,42 @@ mark.soft{background:none;text-decoration:underline wavy var(--pen);text-underli
 </div></main>
 
 <style>footer{border-top:1px solid var(--line)}footer li{margin-bottom:8px;max-width:75ch}footer ul{padding-left:20px;margin:0}</style>
-<footer class="band"><div class="in"><h2>What the scores mean</h2><ul>
+<footer class="band"><div class="in"><h2>What the scores mean</h2><p class="small on-web">An independent student project. Not connected to IEEE, Turnitin, iThenticate or Anthropic.</p><ul>
 <li><strong>Similarity</strong> is matched words divided by checked words, leaving out headings and references. It searches public web pages and OpenAlex, an open index with searchable full text for about 72 million papers, mostly open access. For IEEE that is about 1 paper in 10, with titles and abstracts for the others. It cannot see student papers or the private parts of iThenticate, so their figure can be higher.</li>
 <li><strong>AI writing</strong> is the share of words in paragraphs that two separate readings both rate 75 or higher. Anything unclear counts as human, and results under 20% are not given as a number. This makes wrong flags rarer, not impossible, and it will miss some AI text. It is not proof.</li>
 <li>Rewording a copied idea does not remove the need to cite it. Follow your college's rules on AI help.</li>
 <li>Underlined lines are possible rewording. They are never counted in the score, so check them by hand.</li>
-<li>Your draft goes to Claude, and sentences go to web search. For confidential work use <strong>Private, my files only</strong>, which sends nothing. Other reports are saved to your own Claude account so you can open them on another device. Nobody else who opens this page can see them. <button id="clear" style="margin-top:8px">Clear this report</button></li>
+<li>Your draft goes to Claude, and sentences go to web search. For confidential work use <strong>Private, my files only</strong>, which sends nothing. <span class="in-app">Other reports are saved to your own Claude account so you can open them on another device. Nobody else who opens this page can see them.</span><span class="on-web">This website has no server and keeps no copy. Your last report is stored only in this browser. Searched phrases go to OpenAlex, and Claude checks go to Anthropic.</span> <button id="clear" style="margin-top:8px">Clear this report</button></li>
 </ul>
 <details style="margin-top:20px"><summary>Open-source credits</summary>
 <p class="small" style="margin-top:10px">Writing rules adapted from <a href="https://github.com/blader/humanizer" target="_blank" rel="noopener">blader/humanizer</a>, Copyright (c) 2025 Siqi Chen. File comparison follows the fingerprint approach in <a href="https://github.com/blingenf/copydetect" target="_blank" rel="noopener">blingenf/copydetect</a>, Copyright (c) 2020 Bryson Lingenfelter. Both are under the MIT License:</p>
 <p class="small">Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.</p>
 <p class="small">THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.</p></details></div></footer>
 
+<script>
+/* Outside Claude: the same few functions, backed by the visitor's own API key, direct OpenAlex calls and browser downloads */
+if(!window.claude){
+  const key=()=>document.getElementById('apiKey').value.trim();
+  const sample=async(input,o={})=>{
+    if(!key())throw{code:'no_key'};
+    const messages=[{role:'user',content:String(input)}],sources=[];let text='',d;
+    for(let i=0;i<4;i++){
+      let r;try{r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',signal:o.signal,headers:{'content-type':'application/json','x-api-key':key(),'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+        body:JSON.stringify({model:'claude-sonnet-5-6',max_tokens:16000,messages,...(o.webSearch?{tools:[{type:'web_search_20250305',name:'web_search',max_uses:8}]}:{})})})}
+      catch(e){throw{code:e.name==='AbortError'?'cancelled':'upstream_error',message:String(e)}}
+      d=await r.json().catch(()=>({}));
+      if(!r.ok)throw{code:r.status===401||r.status===403?'bad_key':r.status===429?'rate_limited':/credit|billing/i.test(d.error?.message||'')?'no_credit':'upstream_error',message:d.error?.message||''};
+      for(const b of d.content||[]){if(b.type==='text')text+=b.text;if(b.type==='web_search_tool_result'&&Array.isArray(b.content))b.content.forEach(x=>sources.push({url:x.url,title:x.title}))}
+      if(d.stop_reason!=='pause_turn')break;messages.push({role:'assistant',content:d.content})}
+    if(d.stop_reason==='refusal')throw{code:'refused'};
+    return{text,truncated:d.stop_reason==='max_tokens',sources}};
+  sample.json=async(i,o)=>{const t=(await sample(i,o)).text,a=t.search(/[[{]/),z=Math.max(t.lastIndexOf(']'),t.lastIndexOf('}'));try{return JSON.parse(t.slice(a,z+1))}catch{throw{code:'invalid_json',text:t}}};
+  sample.limits=async()=>({webSearch:{maxSearches:5}});
+  const mcp={callTool:async(s,t,a,o)=>{let r;try{r=await fetch(a.url,{signal:o?.signal})}catch(e){throw{code:e.name==='AbortError'?'cancelled':'upstream_error',message:String(e)}}return{payload:{rawHtml:await r.text(),metadata:{statusCode:r.status}}}}};
+  const downloads={save:async({filename,data})=>{const a=document.createElement('a');a.href=URL.createObjectURL(data instanceof Blob?data:new Blob([data]));a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1e4)}};
+  window.claude={web:true,use:async n=>({sample,mcp,downloads})[n]||null};
+}
+</script>
 <script>
 {
 const $=i=>document.getElementById(i),KEY='draftcheck1';
@@ -210,8 +238,8 @@ const quoted=s=>/["“][^"”]{15,}["”]/.test(s)&&/\[\d+|\(\D*\d{4}/.test(s);
 const norm=u=>{try{const x=new URL(u);return x.hostname.replace(/^www\./,'')+x.pathname.replace(/\/$/,'')}catch{return''}};
 
 /* ---------- Claude ---------- */
-const MSG={not_granted:'Claude access was not allowed, so the check cannot run. Reload the page to be asked again.',rate_limited:'You have hit a Claude usage limit. Results so far are kept. Try again later.',sampling_disabled:'Claude is not available for this account.',session_expired:'Please sign in to Claude again.',web_search_unavailable:'Web search is not available here, so the similarity check could not run.',refused:'Claude declined to process part of this text.'};
-const FATAL=new Set(['not_granted','rate_limited','sampling_disabled','session_expired','cancelled','web_search_unavailable','not_declared','capability_disabled','oa_rate','oa_key','oa_con']);
+const MSG={no_key:'This check needs a Claude API key. Add it above, or choose “Research papers only”.',bad_key:'Anthropic did not accept that API key. Check it and try again.',no_credit:'Your Claude API account has no credit left.',not_granted:'Claude access was not allowed, so the check cannot run. Reload the page to be asked again.',rate_limited:'You have hit a Claude usage limit. Results so far are kept. Try again later.',sampling_disabled:'Claude is not available for this account.',session_expired:'Please sign in to Claude again.',web_search_unavailable:'Web search is not available here, so the similarity check could not run.',refused:'Claude declined to process part of this text.'};
+const FATAL=new Set(['not_granted','rate_limited','sampling_disabled','session_expired','cancelled','web_search_unavailable','not_declared','capability_disabled','oa_rate','oa_key','oa_con','no_key','bad_key','no_credit']);
 const esc=t=>t.replace(/<\/?(draft|voice)/gi,'');
 const parseObj=t=>{const i=t.search(/\{\s*"(checked|matches)"/),j=t.lastIndexOf('}');const o=JSON.parse(t.slice(i,j+1));if(!Array.isArray(o.checked))throw Error('no list of checked sentences');return o};
 async function pool(jobs,step){
@@ -336,6 +364,7 @@ async function check(doc,rest){
   const mode=$('depth').value;tab('R');
   if(mode==='private'){S=doc;S.priv=true;save();render();say('Private mode. Nothing was sent. Add files under “Compare with my files”, and see the IEEE tab for reference checks.');$('mine').parentNode.scrollIntoView({block:'center'});return}
   const only=mode==='papers',pap=mcp&&($('oa').checked||only);if(only&&!mcp){say(OA.con);return}
+  if(WEB&&!only&&!$('apiKey').value.trim()){say(MSG.no_key);return}
   say('Starting');if(!only&&!await ready())return;
   S=doc;S.priv=false;S.only=only;if(rest)mode==='deep'&&(S.deep=true);else S.deep=mode==='deep';ctl=new AbortController;
   if(!rest&&!only&&!$('fresh').checked){
@@ -364,12 +393,12 @@ async function take(f){if(!f)return;$('fname').textContent=f.name;say('Reading f
   try{const src=await readFile(f);pending={src,name:f.name};orig=/\.docx$/i.test(f.name)?{key:src.length+src.slice(0,200),buf:docx}:null;$('paste').value='';const w=wc(src);say(w.toLocaleString()+' words read. Ready to check.');est()}catch(e){pending=null;say(e.name==='PasswordException'?'This PDF is password-protected. Remove the password first.':e.message||'That file could not be read.')}}
 $('file').onchange=e=>{take(e.target.files[0]);e.target.value=''};
 const dz=$('drop');dz.ondragover=e=>{e.preventDefault();dz.classList.add('over')};dz.ondragleave=()=>dz.classList.remove('over');dz.ondrop=e=>{e.preventDefault();dz.classList.remove('over');take(e.dataTransfer.files[0])};
-function est(){const t=$('paste').value.trim()||pending?.src;if(!t){$('est').textContent='Runs on your own Claude usage.';return}
+function est(){const t=$('paste').value.trim()||pending?.src;if(!t){$('est').textContent=WEB?'':'Runs on your own Claude usage.';return}
   const m=$('depth').value;if(m==='private'){$('est').textContent='Uses no Claude limit. Nothing leaves this browser.';return}
   const keep=S,fr=$('fresh').checked;S=makeDoc(t,'');
-  const ps=mcp&&($('oa').checked||m==='papers')?Math.ceil(uniq(S.paras.flatMap(p=>p.sents).filter(able)).filter(x=>fr||!got(pk(x))).length/8):0,pt=ps?' Paper search: '+ps+' or more Firecrawl credits, plus 1 or 2 per sentence in groups with a match.':'';
-  if(m==='papers'){S=keep;$('est').textContent=mcp?'Uses no Claude limit.'+pt:OA.con;return}const k=Math.ceil(choose(m).filter(x=>fr||!got(sk(x))).length/per);const n=k*(m==='deep'?2:1)+batches(units().filter(u=>fr||!got(uk(u))),1200,u=>wc(u.text)).length;S=keep;
-  $('est').textContent=n?'About '+n+' Claude requests from your own usage.'+(n>25?' This is heavy. If you hit a limit, results are kept and you can finish later.':''):'Already checked. Uses no Claude limit.';$('est').textContent+=pt}
+  const ps=mcp&&($('oa').checked||m==='papers')?Math.ceil(uniq(S.paras.flatMap(p=>p.sents).filter(able)).filter(x=>fr||!got(pk(x))).length/8):0,pt=ps?' Paper search: '+ps+' or more '+(WEB?'searches':'Firecrawl credits')+', plus 1 or 2 per sentence in groups with a match.':'';
+  if(m==='papers'){S=keep;$('est').textContent=mcp?(WEB?'Free.':'Uses no Claude limit.')+pt:OA.con;return}const k=Math.ceil(choose(m).filter(x=>fr||!got(sk(x))).length/per);const n=k*(m==='deep'?2:1)+batches(units().filter(u=>fr||!got(uk(u))),1200,u=>wc(u.text)).length;S=keep;
+  $('est').textContent=n?'About '+n+(WEB?' Claude API requests, billed to your key.':' Claude requests from your own usage.')+(n>25?' This is heavy. If you hit a limit, results are kept and you can finish later.':''):'Already checked. Uses no Claude limit.';$('est').textContent+=pt}
 $('paste').oninput=$('depth').onchange=$('fresh').onchange=$('oa').onchange=est;
 try{$('oaKey').value=localStorage.getItem('dc-oa')||''}catch{}
 $('oaKey').onchange=()=>{try{localStorage.setItem('dc-oa',oaKey())}catch{}};
@@ -457,7 +486,10 @@ ${b.map(p=>S.paras.indexOf(p)+1+'. '+esc(p.text)+p.sents.filter(live).map(x=>'\n
 </draft>`,{signal:sig,cache:false});
   for(const x of Array.isArray(r)?r:[]){const p=S.paras[x.n-1];if(p&&b.includes(p)&&typeof x.text==='string'&&x.text.trim())p.neu=x.text.trim(),p.chg=''}
   await meaning(b.filter(p=>p.neu),sig)};
+const WEB=!!window.claude?.web;
+if(WEB)$('depth').value='papers';
 async function humanise(list){
+  if(WEB&&!$('apiKey').value.trim()){say(MSG.no_key);dz.scrollIntoView();return}
   if(!list.length){say('');$('pairs').prepend(el('p','','Nothing is flagged. Use “Humanise everything” if you still want a rewrite.'));return}
   if(!await ready()){dz.scrollIntoView();return}
   ctl=new AbortController;dz.scrollIntoView({block:'center'});

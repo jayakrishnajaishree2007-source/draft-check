@@ -55,6 +55,19 @@ with sync_playwright() as p:
     h.select_option('#depth','papers');h.set_input_files('#file',str(O/'a.pdf'));h.wait_for_function("/Ready to check/.test(msg.textContent)");print(h.inner_text('#est'));h.click('#run');h.wait_for_function("/daily paper-search/.test(msg.textContent)")
     h.evaluate('noKey=0');h.click('#run');h.wait_for_function("/^Done. Searched/.test(msg.textContent)");print('papers',h.evaluate('[oa,calls]'),h.inner_text('.scores'),h.inner_text('#srcs')[:260],h.locator('#doc mark').all_inner_texts()[:3]);assert h.evaluate('calls')==0
     h.screenshot(path=str(O/'papers.png'));h.close()
+    # plain website, no Claude
+    q=x.new_page();q.on('pageerror',lambda e:err.append(str(e)));seen=[]
+    def oa(r): seen.append(r.request.url);r.fulfill(json={'meta':{'count':0},'results':[]},headers={'access-control-allow-origin':'*'})
+    def api(r):
+        if r.request.method=='OPTIONS':r.fulfill(status=204,headers={'access-control-allow-origin':'*','access-control-allow-headers':'*'});return
+        assert r.request.headers['x-api-key']=='k';m=r.request.post_data_json['messages'][0]['content'];N=__import__('re').findall(r'^(\d+)\. ',m.split('<draft>')[-1],8)
+        import json as J
+        o={'checked':[int(n) for n in N],'matches':[]} if 'web_search' in r.request.post_data else [{'n':int(n),'score':10,'why':'ok','text':'x','change':''} for n in N]
+        r.fulfill(json={'content':[{'type':'text','text':'Here:\n'+J.dumps(o)}],'stop_reason':'end_turn'},headers={'access-control-allow-origin':'*'})
+    q.route('https://api.openalex.org/**',oa);q.route('https://api.anthropic.com/**',api)
+    q.add_init_script("Object.defineProperty(window,'claude',{writable:true,configurable:true,value:undefined})");q.goto('http://localhost/');q.evaluate('localStorage.clear()');q.reload();q.wait_for_selector('#oaD:visible')
+    q.set_input_files('#file',str(O/'a.pdf'));q.wait_for_function("/Ready to check/.test(msg.textContent)");print('web:',q.inner_text('#est'));q.screenshot(path=str(O/'web.png'));q.click('#run');q.wait_for_function("/^Done. Searched/.test(msg.textContent)");assert len(seen)
+    q.select_option('#depth','full');q.click('#run');print(q.inner_text('#msg'));q.locator('details.on-web summary').click();q.fill('#apiKey','k');q.click('#run');q.wait_for_function("/^Done|limit|failed|not /.test(msg.textContent)");print(q.inner_text('#msg'),q.inner_text('.scores'));assert q.evaluate("!JSON.stringify(localStorage).includes('\"k\"')");q.close()
     # accuracy test
     g.click('#tabT');w=' '.join(['plain human words about routers']*9)+'.';g.fill('#qH',w);g.fill('#qA','We delve '+w);g.fill('#qC',w);g.click('#qRun');g.wait_for_function("/^Done|could not/.test(qMsg.textContent)");print(g.inner_text('#qMsg'),g.inner_text('#qOut'))
     g.screenshot(path=str(O/'test.png'));g.click('#tabI');g.screenshot(path=str(O/'ieee.png'))
