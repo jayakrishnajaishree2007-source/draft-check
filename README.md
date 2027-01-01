@@ -10,6 +10,7 @@ One-page plagiarism checker, AI-writing checker and humaniser for papers.
 - **IEEE:** similarity limits, numbered and author-year reference checks, AI disclosure text.
 - **Test:** measures accuracy on your own labelled samples and sets the strictness.
 - **Private mode:** local comparison and reference checks only. Nothing is sent or saved online.
+- Numbered sources, one-tap match details and issue-by-issue navigation, in light and dark.
 - Reads two-column and scanned PDFs (English).
 
 ## Run it

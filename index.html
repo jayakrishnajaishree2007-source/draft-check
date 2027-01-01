@@ -29,65 +29,89 @@ if(!window.claude){document.documentElement.classList.add('web');
 </script></head><body>
 
 <style>
-.top{background:var(--band)}.top p{max-width:60ch}
-.pick{background:var(--bg);border-radius:10px;padding:16px;margin-top:16px}
-.pick.over{outline:3px dashed var(--pen)}
-.file{display:flex;align-items:center;justify-content:center;min-height:72px;border:2px dashed var(--ink);border-radius:8px;text-align:center;padding:12px;cursor:pointer;font-weight:700}
-.file:focus-within{outline:3px solid var(--pen)}.file input{position:absolute;opacity:0;width:1px;height:1px}
-textarea{width:100%;min-height:110px;padding:12px;font-size:16px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);resize:vertical}
-#paste{margin:12px 0}#msg:not(:empty){margin:12px 0 0;font-weight:700}
-progress{width:100%;height:10px;accent-color:var(--pen);margin-top:12px}
+.bar{position:sticky;top:0;z-index:5;background:var(--band);display:flex;align-items:center;gap:8px;min-height:56px;padding:6px max(5vw,16px)}
+.bar b{font-size:20px;margin-inline-end:auto}.bar button{background:none;border-color:transparent;font-weight:700;padding:8px 10px}
+html:not([data-view=report]) #new,html:not([data-view=report]) #report,html[data-view=report] #start{display:none}
+body{padding-bottom:96px}
+.toast{position:fixed;z-index:20;left:50%;translate:-50% 0;bottom:max(12px,env(safe-area-inset-bottom,0px));width:min(620px,calc(100vw - 24px));background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 12px 10px 16px;box-shadow:0 6px 24px #0005}
+.toast:has(#msg:empty){display:none}.toast .r{display:flex;align-items:center;gap:8px}.toast p{margin:0;flex:1;font-weight:700}.toast button{background:none;color:inherit;border-color:currentColor}.toast #shut{border-color:transparent;min-width:44px;padding:0;font-size:22px}
+progress{display:block;width:100%;height:8px;accent-color:var(--band);margin-top:8px}
+textarea{width:100%;min-height:96px;padding:12px;font-size:16px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);resize:vertical}
+summary{min-height:44px;padding:10px 0;cursor:pointer;font-weight:700}
+dialog{border:0;padding:0;color:var(--ink);background:var(--bg);width:min(560px,100vw);max-width:100vw;max-height:86dvh;border-radius:16px;box-shadow:0 12px 60px #0006}dialog::backdrop{background:#0007}
+dialog .b{padding:20px}dialog h2{padding-inline-end:48px}dialog .x{position:absolute;inset-inline-end:10px;top:10px;border-color:transparent;min-width:44px;padding:0;font-size:24px;background:none}
+@media(max-width:600px){dialog{margin:auto 0 0;border-radius:16px 16px 0 0}}
 </style>
-<header class="band top"><div class="in">
-<h1>Draft check</h1>
-<p>Upload a paper to find copied lines, see how AI-like it reads, and rewrite it in a natural voice.</p>
-<div class="pick" id="drop">
-<label class="file"><input type="file" id="file" accept=".pdf,.docx,.txt,.md"><span id="fname">Choose a PDF, Word or text file</span></label>
-<textarea id="paste" aria-label="Paste text" placeholder="Or paste your text here"></textarea>
-<div class="row"><label for="depth">Web check</label>
-<select id="depth"><option value="full" selected>Full paper, every sentence</option><option value="deep">Full paper plus reworded copying</option><option value="papers">Research papers only, no Claude needed</option><option value="30">Quick sample, 30 sentences</option><option value="private">Private, my files only</option></select>
-<button class="go" id="run">Check my draft</button><button id="more" hidden>Finish remaining</button><button id="stop" hidden>Stop</button></div>
-<label class="small" style="display:flex;gap:8px;align-items:center;min-height:44px"><input type="checkbox" id="fresh" style="width:20px;height:20px"> Ignore saved results and check from scratch</label>
-<label class="small" id="oaL" hidden style="display:flex;gap:8px;align-items:center;min-height:44px"><input type="checkbox" id="oa" checked style="width:20px;height:20px"> Also search inside 72 million research papers</label>
-<details id="oaD" hidden style="margin-bottom:8px"><summary class="small" style="min-height:44px;padding:10px 0;cursor:pointer">Paper search key (free, for full papers)</summary>
-<p class="small">Get a free key at <a href="https://openalex.org/settings/api" target="_blank" rel="noopener">openalex.org/settings/api</a>. It covers about 1,000 searches a day. The key stays in this browser and is used only for these searches<span class="in-app">, which run through your Firecrawl connector at 1 credit each</span>.<span class="on-web"> Without a key you get about 100 searches a day.</span></p>
-<input id="oaKey" autocomplete="off" spellcheck="false" aria-label="OpenAlex key" placeholder="Paste your OpenAlex key" style="width:100%;min-height:44px;padding:8px 12px;border:1.5px solid var(--line);border-radius:6px;background:var(--bg);font-size:16px"></details>
-<details class="on-web" style="margin-bottom:8px"><summary class="small" style="min-height:44px;padding:10px 0;cursor:pointer">Claude API key (for AI check, web check and Humanise)</summary>
-<p class="small">Research paper search and file comparison work without this. The other checks need your own paid key from <a href="https://platform.claude.com" target="_blank" rel="noopener">platform.claude.com</a>, and each check is billed to you. The key is sent only to Anthropic and is forgotten when you close this tab. Set a low spending limit, and don't use this on a shared computer.</p>
-<input type="password" id="apiKey" autocomplete="off" spellcheck="false" aria-label="Claude API key" placeholder="Paste your Claude API key" style="width:100%;min-height:44px;padding:8px 12px;border:1.5px solid var(--line);border-radius:6px;background:var(--bg);font-size:16px"></details>
-<p class="small" id="est" style="margin:0"></p>
-<progress id="bar" max="1" value="0" hidden></progress><p id="msg" role="status"></p>
-</div><details id="hist" hidden style="margin-top:16px"><summary style="min-height:44px;padding:10px 0;cursor:pointer;font-weight:700">Saved reports</summary><div id="hl"></div></details></div></header>
+<div class="bar"><b>Draft check</b><button id="new">New check</button><button id="hOpen" hidden>Saved</button><button id="set">Settings</button></div>
 
 <style>
-.scores{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px;margin:0 0 20px}
-.sc{padding:18px;border-radius:10px;color:var(--ink)}.sc b{display:block;font-size:64px;line-height:1;letter-spacing:-.02em}.sc p{margin:6px 0 0}
-#sCopy{background:var(--copy)}#sAi{background:var(--ai)}
-.tabs{display:flex;border-bottom:2px solid var(--ink);margin-bottom:20px}.tabs button{padding:8px 4px;border:0;border-radius:6px 6px 0 0;background:none;flex:1}.tabs [aria-selected=true]{background:var(--ink);color:var(--bg);font-weight:700}
-.cols{display:grid;gap:32px}@media(min-width:900px){.cols{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr)}}
-.doc{font:400 17px/1.65 "Source Serif 4",Georgia,serif;max-width:70ch;overflow-wrap:break-word}
-.doc h3{font:600 20px/1.3 "Source Serif 4",Georgia,serif;margin:24px 0 8px}.doc .ref{color:var(--soft);font-size:15px}
-mark.soft{background:none;text-decoration:underline wavy var(--pen);text-underline-offset:4px}mark{color:inherit;background:var(--copy);padding:1px 2px;border-radius:2px}.hot{background:var(--ai);border-radius:4px;padding:8px 10px;margin-inline:-10px}
-.why{font:500 14px/1.45 "Familjen Grotesk",system-ui,sans-serif;margin:-4px 0 16px;color:var(--soft)}
-.src{border-top:1px solid var(--line);padding:12px 0}.src p{margin:0 0 6px}.src button{min-height:44px;font-size:14px}
-.pair{border-top:1px solid var(--line);padding:16px 0;display:grid;gap:12px}@media(min-width:900px){.pair{grid-template-columns:1fr 1fr}}
-.pair .old{color:var(--soft);font:400 16px/1.6 "Source Serif 4",Georgia,serif}.pair textarea{font:400 16px/1.6 "Source Serif 4",Georgia,serif;min-height:140px;field-sizing:content}
-.warn{font-size:14px;font-weight:700;color:light-dark(#a8123c,#ff9db8)}
+#start{background:var(--band);min-height:calc(100dvh - 56px)}#start .in{max-width:680px}
+.file{display:grid;place-content:center;gap:4px;min-height:148px;border:2.5px dashed var(--ink);border-radius:14px;text-align:center;padding:16px;cursor:pointer;background:var(--bg)}
+.file b{font-size:20px;overflow-wrap:anywhere}.file:focus-within{outline:3px solid var(--pen)}.file:hover,.over .file{background:var(--copy)}.file input{position:absolute;opacity:0;width:1px;height:1px}
+.file.has{border-style:solid;min-height:96px}
+#start h2{font-size:18px;margin:24px 0 10px}
+.modes{display:grid;gap:8px}.modes label{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:2px 10px;align-items:center;padding:12px 14px;background:var(--bg);border:2px solid transparent;border-radius:12px;cursor:pointer;min-height:64px}
+.modes input{width:20px;height:20px;accent-color:var(--pen);margin:0;grid-row:span 2}.modes b{line-height:1.25}.modes span{grid-column:2/4;font-size:14px;color:var(--soft);line-height:1.35}.modes i{font-style:normal;font-size:13px;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--copy)}
+.modes label:has(:checked){border-color:var(--pen)}.modes label:has(:focus-visible){outline:3px solid var(--pen);outline-offset:2px}
+#run{width:100%;min-height:56px;font-size:19px;border-radius:12px;margin-top:16px}#est{margin:10px 0 0;color:var(--ink)}
+#keyBox{background:var(--bg);border-radius:12px;padding:14px;margin-top:8px}#last{width:100%;text-align:start;margin-top:12px;border-radius:12px;min-height:56px;background:none}
+.ck{display:flex;gap:10px;align-items:center;min-height:44px}.ck input{width:20px;height:20px;flex:none}
 </style>
-<main class="band"><div class="in">
-<p class="small" id="tag"></p>
-<div class="scores"><div class="sc" id="sCopy"><b id="nCopy"></b><p id="tCopy"></p></div><div class="sc" id="sAi"><b id="nAi"></b><p id="tAi"></p></div></div>
-<div class="tabs" role="tablist"><button role="tab" id="tabR" aria-selected="true">Report</button><button role="tab" id="tabH" aria-selected="false">Humanise</button><button role="tab" id="tabI" aria-selected="false">IEEE</button><button role="tab" id="tabT" aria-selected="false">Test</button></div>
-<section id="vR" class="cols"><div><h2>Your draft</h2><div class="doc" id="doc"></div></div><aside><h2>Matching sources</h2><div id="srcs"></div>
-<h2 style="margin-top:28px">Compare with my files</h2><p class="small">Add papers you used, old reports or a friend's copy. This runs in your browser and uses no Claude limit.</p>
-<label class="file" style="min-height:56px"><input type="file" id="mine" multiple accept=".pdf,.docx,.txt,.md"><span>Add files to compare</span></label><p class="small" id="mMsg" role="status" style="margin-top:8px"></p><div id="mOut"></div></aside></section>
+<header class="band" id="start"><div class="in" id="drop">
+<h1>Check your paper</h1>
+<p>Find copied lines, see what reads like AI, and fix both before you submit.</p>
+<label class="file" id="fbox"><input type="file" id="file" accept=".pdf,.docx,.txt,.md"><b id="fname">Choose your paper</b><span class="small" id="fsub">PDF, Word or text. Scans work too.</span></label>
+<details id="pd"><summary>Or paste text</summary><textarea id="paste" aria-label="Paste text" placeholder="Paste your text here"></textarea></details>
+<h2 id="mh">What should it check?</h2>
+<div class="modes" role="radiogroup" aria-labelledby="mh" id="modes"></div>
+<details id="mm"><summary>More ways to check</summary><div class="modes" id="modes2"></div></details>
+<select id="depth" hidden aria-hidden="true"><option value="full" selected></option><option value="deep"></option><option value="papers"></option><option value="30"></option><option value="private"></option></select>
+<div id="keyBox" class="on-web"><b>This check needs your Claude API key</b><p class="small">Research paper search and file comparison work without this. The other checks need your own paid key from <a href="https://platform.claude.com" target="_blank" rel="noopener">platform.claude.com</a>, and each check is billed to you. The key is sent only to Anthropic and is forgotten when you close this tab. Set a low spending limit, and don't use this on a shared computer.</p>
+<input type="password" id="apiKey" autocomplete="off" spellcheck="false" aria-label="Claude API key" placeholder="Paste your Claude API key" style="width:100%;min-height:48px;padding:8px 12px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);font-size:16px"></div>
+<button class="go" id="run">Check my paper</button>
+<p class="small" id="est"></p>
+<button id="last" hidden></button>
+<button id="eg" style="background:none;border-color:transparent;text-decoration:underline;padding-inline:0">See an example report</button>
+</div></header>
+
+<style>
+.hd{display:grid;grid-template-columns:1fr 1fr}.sc{padding:18px max(5vw,16px)}.sc:last-child{padding-inline-start:18px}#sCopy{background:var(--copy)}#sAi{background:var(--ai)}
+.sc h2{font-size:16px;margin:0}.sc b{display:block;font-size:clamp(44px,13vw,80px);line-height:1;letter-spacing:-.03em;margin:4px 0 10px}.sc p{margin:8px 0 0;font-size:14px;line-height:1.35}
+.g{position:relative;height:10px;border-radius:9px;background:light-dark(#16150f22,#fff3)}.g i{display:block;height:100%;border-radius:9px;background:var(--ink);width:0;transition:width .5s}.g u{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink)}
+#report>.in{padding:16px max(5vw,16px) 40px;max-width:none}
+#todo{display:grid;gap:8px;margin:4px 0 16px}#todo div{display:flex;gap:10px;align-items:center;justify-content:space-between;border:1.5px solid var(--line);border-radius:12px;padding:10px 12px 10px 16px}#todo p{margin:0}#todo button{flex:none}
+.tabs{position:sticky;top:56px;z-index:4;display:flex;background:var(--bg);border-bottom:2px solid var(--ink);margin-bottom:16px}.tabs button{padding:8px 2px;border:0;border-radius:8px 8px 0 0;background:none;flex:1;min-height:48px}.tabs [aria-selected=true]{background:var(--ink);color:var(--bg);font-weight:700}
+.tool{position:sticky;top:106px;z-index:3;background:var(--bg);display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;margin-bottom:8px}.tool .n{display:flex;align-items:center;gap:4px}.tool .n button{min-width:44px;padding:0;font-size:20px}
+.cols{display:grid;gap:36px}@media(min-width:900px){.cols{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr)}.cols aside{position:sticky;top:112px;align-self:start;max-height:calc(100dvh - 124px);overflow:auto;padding-inline-end:6px}}
+.doc{font:400 18px/1.65 "Source Serif 4",Georgia,serif;max-width:68ch;overflow-wrap:break-word}
+.doc h3{font:600 20px/1.3 "Source Serif 4",Georgia,serif;margin:24px 0 8px}.doc .ref{color:var(--soft);font-size:15px}
+.only .doc>:not(.iss){display:none}
+mark{color:inherit;background:var(--copy);padding:1px 2px;border-radius:3px;cursor:pointer;scroll-margin:190px}mark.soft{background:none;text-decoration:underline wavy var(--pen);text-underline-offset:4px}mark sup{font:700 11px/1 "Familjen Grotesk",sans-serif;margin-inline-start:2px}
+mark.at,.hot.at{outline:3px solid var(--pen);outline-offset:1px}
+.hot{background:var(--ai);border-radius:10px;padding:10px 12px;margin-inline:-12px;scroll-margin:190px}
+.why{display:block;font:500 14px/1.4 "Familjen Grotesk",system-ui,sans-serif;margin-top:8px}
+.src{border:1.5px solid var(--line);border-radius:12px;padding:14px;margin-bottom:10px}.src p{margin:0 0 6px}.src button{font-size:14px}.src .t{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:start}.src .t>b:first-child{background:var(--copy);border-radius:6px;text-align:center;line-height:28px}
+.pair{border:1.5px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px;display:grid;gap:12px}@media(min-width:900px){.pair{grid-template-columns:1fr 1fr}}
+.pair .old{color:var(--soft);font:400 16px/1.6 "Source Serif 4",Georgia,serif}.pair textarea{font:400 16px/1.6 "Source Serif 4",Georgia,serif;min-height:140px;field-sizing:content}.pair h4{font:700 14px/1 "Familjen Grotesk",sans-serif;margin:0 0 8px;color:var(--ink)}
+.warn{font-size:14px;font-weight:700;color:light-dark(#a8123c,#ff9db8)}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}.seg button{min-height:52px}@media(max-width:400px){.seg{grid-template-columns:1fr}}
+</style>
+<main id="report">
+<div class="hd scores"><div class="sc" id="sCopy"><h2>Similarity</h2><b id="nCopy"></b><div class="g" id="gCopy"><i></i><u style="left:30%"></u></div><p id="tCopy"></p></div><div class="sc" id="sAi"><h2>AI writing</h2><b id="nAi"></b><div class="g" id="gAi"><i></i></div><p id="tAi"></p></div></div>
+<div class="in">
+<p class="small" id="tag" style="margin-bottom:10px"></p>
+<div id="todo"></div><button class="go" id="more" hidden style="width:100%;margin-bottom:16px">Finish remaining</button>
+<div class="tabs" role="tablist"><button role="tab" id="tabR" aria-selected="true">Report</button><button role="tab" id="tabH" aria-selected="false">Humanise</button><button role="tab" id="tabI" aria-selected="false">IEEE</button><button role="tab" id="tabT" aria-selected="false">Accuracy</button></div>
+<section id="vR" class="cols"><div><div class="tool"><label class="ck"><input type="checkbox" id="only"> Issues only</label><div class="n"><button id="prev" aria-label="Previous issue">‹</button><span id="pos"></span><button id="next" aria-label="Next issue">›</button></div></div><div class="doc" id="doc"></div></div><aside><h2>Sources</h2><div id="srcs"></div>
+<h2 style="margin-top:28px">Compare with my files</h2><p class="small">Papers you used, old reports or a friend's copy. Runs in your browser and uses no Claude limit.</p>
+<label class="file" style="min-height:64px"><input type="file" id="mine" multiple accept=".pdf,.docx,.txt,.md"><span>Add files to compare</span></label><p class="small" id="mMsg" role="status" style="margin-top:8px"></p><div id="mOut"></div></aside></section>
 <section id="vH" hidden>
-<p>Rewrites keep your facts, numbers and citations. Edit anything before you use it.</p>
-<div class="row"><label for="tone">Style</label><select id="tone"><option value="academic">Academic</option><option value="natural">Natural</option><option value="simple">Simple English</option></select>
-<button class="go" id="hum">Humanise flagged parts</button><button id="humAll">Humanise everything</button></div>
-<details style="margin:14px 0"><summary>Match my own writing style</summary><textarea id="voice" aria-label="Sample of your writing" placeholder="Paste a paragraph you wrote yourself" style="margin-top:10px"></textarea></details>
-<div class="row" style="margin-bottom:16px"><button id="cp">Copy full text</button><button id="dl" hidden>Download Word file</button><button id="use">Check the new version</button></div>
-<p class="small" id="dMsg" role="status"></p><div id="pairs"></div></section>
+<div class="row" style="margin-bottom:12px"><label for="tone">Style</label><select id="tone" style="flex:1"><option value="academic">Academic</option><option value="natural">Natural</option><option value="simple">Simple English</option></select></div>
+<div class="seg"><button class="go" id="hum">Humanise flagged parts</button><button id="humAll">Humanise everything</button></div>
+<p class="small">Facts, numbers and citations are kept, and changes in meaning are flagged. Edit anything before you use it.</p>
+<details><summary>Match my own writing style</summary><textarea id="voice" aria-label="Sample of your writing" placeholder="Paste a paragraph you wrote yourself"></textarea></details>
+<div id="pairs" style="margin-top:12px"></div>
+<h2 style="margin-top:20px">Use the result</h2><div class="seg"><button id="use">Check the new version</button><button id="cp">Copy full text</button><button id="dl" hidden>Download Word file</button></div><p class="small" id="dMsg" role="status"></p></section>
 <style>.chk{display:grid;grid-template-columns:96px minmax(0,1fr);gap:12px;border-top:1px solid var(--line);padding:14px 0}.chk b{font-size:18px}.chk p{margin:0}.bad b{color:light-dark(#a8123c,#ff9db8)}#vI .f{display:grid;gap:12px;max-width:640px;margin-bottom:12px}#vI label{display:grid;gap:4px}#vI input{min-height:44px;padding:8px 12px;border:1.5px solid var(--line);border-radius:6px;background:var(--bg);font-size:16px;width:100%}</style>
 <section id="vI" hidden><h2>IEEE readiness</h2>
 <p class="small">A pre-check against public IEEE rules. IEEE screens papers itself with iThenticate, and its result is the one that counts.</p>
@@ -103,8 +127,14 @@ mark.soft{background:none;text-decoration:underline wavy var(--pen);text-underli
 <div class="row" style="margin:12px 0"><button class="go" id="qRun">Run the test</button><button id="qUse" hidden></button></div><p id="qMsg" role="status"></p><div id="qOut"></div><p class="small" id="qNow"></p></section>
 </div></main>
 
-<style>footer{border-top:1px solid var(--line)}footer li{margin-bottom:8px;max-width:75ch}footer ul{padding-left:20px;margin:0}</style>
-<footer class="band"><div class="in"><h2>What the scores mean</h2><p class="small on-web">An independent student project. Not connected to IEEE, Turnitin, iThenticate or Anthropic.</p><ul>
+<style>footer li{margin-bottom:8px;max-width:75ch}footer ul{padding-left:20px;margin:0}</style>
+<dialog id="dSet"><button class="x" aria-label="Close">×</button><div class="b"><h2>Settings</h2>
+<label class="ck"><input type="checkbox" id="fresh"> Ignore saved results and check from scratch</label>
+<label class="ck" id="oaL" hidden><input type="checkbox" id="oa" checked> Also search inside 72 million research papers</label>
+<div id="oaD" hidden><h3>Paper search key</h3><p class="small">Get a free key at <a href="https://openalex.org/settings/api" target="_blank" rel="noopener">openalex.org/settings/api</a>. It covers about 1,000 searches a day. The key stays in this browser and is used only for these searches<span class="in-app">, which run through your Firecrawl connector at 1 credit each</span>.<span class="on-web"> Without a key you get about 100 searches a day.</span></p>
+<input id="oaKey" autocomplete="off" spellcheck="false" aria-label="OpenAlex key" placeholder="Paste your OpenAlex key" style="width:100%;min-height:48px;padding:8px 12px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);font-size:16px"></div>
+<footer><details style="margin-top:16px"><summary>How the scores work, and your privacy</summary><p class="small on-web">An independent student project. Not connected to IEEE, Turnitin, iThenticate or Anthropic.</p>
+<ul>
 <li><strong>Similarity</strong> is matched words divided by checked words, leaving out headings and references. It searches public web pages and OpenAlex, an open index with searchable full text for about 72 million papers, mostly open access. For IEEE that is about 1 paper in 10, with titles and abstracts for the others. It cannot see student papers or the private parts of iThenticate, so their figure can be higher.</li>
 <li><strong>AI writing</strong> is the share of words in paragraphs that two separate readings both rate 75 or higher. Anything unclear counts as human, and results under 20% are not given as a number. This makes wrong flags rarer, not impossible, and it will miss some AI text. It is not proof.</li>
 <li>Rewording a copied idea does not remove the need to cite it. Follow your college's rules on AI help.</li>
@@ -114,7 +144,11 @@ mark.soft{background:none;text-decoration:underline wavy var(--pen);text-underli
 <details style="margin-top:20px"><summary>Open-source credits</summary>
 <p class="small" style="margin-top:10px">Writing rules adapted from <a href="https://github.com/blader/humanizer" target="_blank" rel="noopener">blader/humanizer</a>, Copyright (c) 2025 Siqi Chen. File comparison follows the fingerprint approach in <a href="https://github.com/blingenf/copydetect" target="_blank" rel="noopener">blingenf/copydetect</a>, Copyright (c) 2020 Bryson Lingenfelter. Both are under the MIT License:</p>
 <p class="small">Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.</p>
-<p class="small">THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.</p></details></div></footer>
+<p class="small">THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.</p></details></details></footer></div></dialog>
+<dialog id="dHist"><button class="x" aria-label="Close">×</button><div class="b"><h2>Saved reports</h2><div id="hist" hidden><div id="hl"></div></div></div></dialog>
+<dialog id="dIss"><button class="x" aria-label="Close">×</button><div class="b" id="iss"></div></dialog>
+<div class="toast"><div class="r"><p id="msg" role="status"></p><button id="stop" hidden>Stop</button><button id="fix" hidden>Add key</button><button id="shut" aria-label="Dismiss">×</button></div><progress id="bar" max="1" value="0" hidden></progress></div>
+
 
 <script>
 /* Outside Claude: the same few functions, backed by the visitor's own API key, direct OpenAlex calls and browser downloads */
@@ -247,7 +281,7 @@ const quoted=s=>/["“][^"”]{15,}["”]/.test(s)&&/\[\d+|\(\D*\d{4}/.test(s);
 const norm=u=>{try{const x=new URL(u);return x.hostname.replace(/^www\./,'')+x.pathname.replace(/\/$/,'')}catch{return''}};
 
 /* ---------- Claude ---------- */
-const MSG={no_key:'This check needs a Claude API key. Add it above, or choose “Research papers only”.',bad_key:'Anthropic did not accept that API key. Check it and try again.',no_credit:'Your Claude API account has no credit left.',not_granted:'Claude access was not allowed, so the check cannot run. Reload the page to be asked again.',rate_limited:'You have hit a Claude usage limit. Results so far are kept. Try again later.',sampling_disabled:'Claude is not available for this account.',session_expired:'Please sign in to Claude again.',web_search_unavailable:'Web search is not available here, so the similarity check could not run.',refused:'Claude declined to process part of this text.'};
+const MSG={no_key:'This check needs your Claude API key. Add it, or choose “Research papers only”.',bad_key:'Anthropic did not accept that API key. Check it and try again.',no_credit:'Your Claude API account has no credit left.',not_granted:'Claude access was not allowed, so the check cannot run. Reload the page to be asked again.',rate_limited:'You have hit a Claude usage limit. Results so far are kept. Try again later.',sampling_disabled:'Claude is not available for this account.',session_expired:'Please sign in to Claude again.',web_search_unavailable:'Web search is not available here, so the similarity check could not run.',refused:'Claude declined to process part of this text.'};
 const FATAL=new Set(['not_granted','rate_limited','sampling_disabled','session_expired','cancelled','web_search_unavailable','not_declared','capability_disabled','oa_rate','oa_key','oa_con','oa_fc','no_key','bad_key','no_credit']);
 const esc=t=>t.replace(/<\/?(draft|voice)/gi,'');
 const parseObj=t=>{const i=t.search(/\{\s*"(checked|matches)"/),j=t.lastIndexOf('}');const o=JSON.parse(t.slice(i,j+1));if(!Array.isArray(o.checked))throw Error('no list of checked sentences');return o};
@@ -364,8 +398,9 @@ const left=()=>S.paras.flatMap(p=>p.sents).filter(x=>able(x)&&!x.checked);
 
 /* ---------- running ---------- */
 let pending=null,per=5;
-const say=t=>$('msg').textContent=t;
-function busy(on){for(const i of['run','more','hum','humAll','use','file','mine'])$(i).disabled=on;document.querySelectorAll('[data-one]').forEach(b=>b.disabled=on);$('stop').hidden=$('bar').hidden=!on}
+const say=t=>{$('msg').textContent=t;$('fix').hidden=!/OpenAlex.*key|free key/.test(t)};
+const view=v=>{if(document.documentElement.dataset.view!==v){document.documentElement.dataset.view=v;scrollTo(0,0)}};
+function busy(on){for(const i of['run','more','hum','humAll','use','file','mine'])$(i).disabled=on;document.querySelectorAll('[data-one]').forEach(b=>b.disabled=on);$('stop').hidden=$('bar').hidden=!on;$('shut').hidden=on}
 async function work(jobs,label){
   let d=0;$('bar').value=0;busy(true);say(label);
   const r=await pool(jobs,()=>{d++;$('bar').value=d/jobs.length;say(label+', '+d+' of '+jobs.length+' steps done');render()});
@@ -379,12 +414,12 @@ async function ready(){
 async function check(doc,rest){
   if(S.files?.length&&S.key===doc.key&&S!==doc){doc.files=S.files;doc.paras.forEach((p,i)=>p.sents.forEach((x,j)=>{const l=S.paras[i]?.sents[j]?.l;if(l)x.l=l}))}
   if(!doc.paras.some(p=>p.sents.length)){say('Add a file or paste at least one full paragraph.');return}
-  const mode=$('depth').value;tab('R');
-  if(mode==='private'){S=doc;S.priv=true;save();render();say('Private mode. Nothing was sent. Add files under “Compare with my files”, and see the IEEE tab for reference checks.');$('mine').parentNode.scrollIntoView({block:'center'});return}
+  const mode=$('depth').value;
+  if(mode==='private'){S=doc;S.priv=true;save();render();tab('R');view('report');say('Private mode. Nothing was sent. Add files to compare, and see the IEEE tab for reference checks.');$('mine').parentNode.scrollIntoView({block:'center'});return}
   const only=mode==='papers',pap=mcp&&($('oa').checked||only);if(only&&!mcp){say(OA.con);return}
-  if(WEB&&!only&&!$('apiKey').value.trim()){say(MSG.no_key);return}
+  if(WEB&&!only&&!$('apiKey').value.trim()){say(MSG.no_key);view('start');$('apiKey').focus();return}
   say('Starting');if(!only&&!await ready())return;
-  S=doc;S.priv=false;S.only=only;if(rest)mode==='deep'&&(S.deep=true);else S.deep=mode==='deep';ctl=new AbortController;
+  S=doc;S.priv=false;S.only=only;if(rest)mode==='deep'&&(S.deep=true);else S.deep=mode==='deep';ctl=new AbortController;tab('R');render();view('report');
   if(!rest&&!only&&!$('fresh').checked){
     S.paras.forEach(p=>p.sents.forEach(x=>{const c=got(sk(x));if(c){x.checked=true;x.m=c.m;x.deep=c.d}}));
     units().forEach(u=>{const c=got(uk(u));if(c)setAi(u,c.v,c.w)})}
@@ -394,7 +429,7 @@ async function check(doc,rest){
     const okp=!L.length||await work(batches(L,20,()=>1).map(b=>paperJob(b,ctl.signal)),'Searching 72 million papers');const note=$('msg').textContent;
     const M=new Map(A.filter(x=>x.pc).map(x=>[x.s,x]));A.forEach(x=>{const y=M.get(x.s);if(y&&y!==x){x.w=y.w;x.pc=true}});
     credit();A.forEach(x=>{if(x.pc&&(only||x.m?.sure&&x.m.pct>=80))x.checked=true});save();render();
-    if(only||note.startsWith('Stopped')){keepC();store();if(okp)say('Done. Searched paper full text only, not the web, and AI writing was not checked.');$('tag').scrollIntoView();return}
+    if(only||note.startsWith('Stopped')){keepC();store();if(okp)say('Done. Searched paper full text only, not the web, and AI writing was not checked.');return}
     if(!okp)stop=note}
   const pick=uniq((rest?left():choose(mode)).filter(x=>!x.checked));
   const web=canSearch?batches(pick,per,()=>1).map(b=>webJob(b,ctl.signal)):[];
@@ -402,13 +437,12 @@ async function check(doc,rest){
   S.noWeb=!canSearch;const jobs=[...ai,...web];let fine=!jobs.length||await work(jobs,'Checking');share();
   const dl=fine&&S.deep&&canSearch?uniq(deepLeft()):[];if(dl.length)fine=await work(batches(dl,per,()=>1).map(b=>deepJob(b,ctl.signal)),'Looking for reworded copying');
   share();save();render();if(!jobs.length&&!dl.length){say('Done, using saved results for this text.')}
-  keepC();store();if(stop)say('Web and AI checks are done. '+stop);if(fine&&!canSearch)say(MSG.web_search_unavailable);
-  $('tag').scrollIntoView({block:'start'})}
+  keepC();store();if(stop)say('Web and AI checks are done. '+stop);if(fine&&!canSearch)say(MSG.web_search_unavailable);}
 $('run').onclick=()=>{const t=$('paste').value.trim();const d=t?makeDoc(t,'Pasted text'):pending;d?check(makeDoc(t||pending.src,d.name)):say('Choose a file or paste some text first.')};
 $('stop').onclick=()=>ctl?.abort();
 $('more').onclick=()=>check(S,true);
-async function take(f){if(!f)return;$('fname').textContent=f.name;say('Reading file');
-  try{const src=await readFile(f);pending={src,name:f.name};orig=/\.docx$/i.test(f.name)?{key:src.length+src.slice(0,200),buf:docx}:null;$('paste').value='';const w=wc(src);say(w.toLocaleString()+' words read. Ready to check.');est()}catch(e){pending=null;say(e.name==='PasswordException'?'This PDF is password-protected. Remove the password first.':e.message||'That file could not be read.')}}
+async function take(f){if(!f)return;$('fname').textContent=f.name;$('fbox').classList.add('has');$('fsub').textContent='Reading';say('Reading file');
+  try{const src=await readFile(f);pending={src,name:f.name};orig=/\.docx$/i.test(f.name)?{key:src.length+src.slice(0,200),buf:docx}:null;$('paste').value='';const w=wc(src);say(w.toLocaleString()+' words read. Ready to check.');$('fsub').textContent=w.toLocaleString()+' words. Tap to change.';$('pd').open=false;est()}catch(e){pending=null;$('fbox').classList.remove('has');$('fsub').textContent='Could not read this file. Tap to choose another.';say(e.name==='PasswordException'?'This PDF is password-protected. Remove the password first.':e.message||'That file could not be read.')}}
 $('file').onchange=e=>{take(e.target.files[0]);e.target.value=''};
 const dz=$('drop');dz.ondragover=e=>{e.preventDefault();dz.classList.add('over')};dz.ondragleave=()=>dz.classList.remove('over');dz.ondrop=e=>{e.preventDefault();dz.classList.remove('over');take(e.dataTransfer.files[0])};
 function est(){const t=$('paste').value.trim()||pending?.src;if(!t){$('est').textContent=WEB?'':'Runs on your own Claude usage.';return}
@@ -423,6 +457,18 @@ $('oaKey').onchange=()=>{try{localStorage.setItem('dc-oa',oaKey())}catch{}};
 window.claude?.use?.('mcp').then(x=>{mcp=x;$('oaL').hidden=$('oaD').hidden=!x;est()});
 
 /* ---------- report ---------- */
+let marks=[],cur=-1;
+const label=x=>x.m.kind+(x.m.soft?', not counted':', '+x.m.pct+'% overlap'+(x.m.quoted?', quoted and cited so not counted':!x.m.sure?', link not confirmed so not counted':''));
+function nav(){$('pos').textContent=marks.length?(cur<0?marks.length+(marks.length===1?' issue':' issues'):cur+1+' of '+marks.length):'No issues';$('prev').disabled=$('next').disabled=!marks.length;$('only').disabled=!marks.length;document.querySelectorAll('.at').forEach(e=>e.classList.remove('at'));marks[cur]?.e.classList.add('at')}
+function go(i){if(!marks.length)return;cur=(i+marks.length)%marks.length;nav();marks[cur].e.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})}
+$('next').onclick=()=>go(cur+1);$('prev').onclick=()=>go(cur<0?-1:cur-1);$('only').onchange=()=>$('vR').classList.toggle('only',$('only').checked);
+/* one match in detail */
+function show(){nav();const{x,p}=marks[cur],I=$('iss');I.replaceChildren(el('h2','',live(x)?(x.m.soft?'Possible rewording':'Matches a source'):'Matches your file'));
+  I.append(el('h4','','Your sentence'),el('p','doc',x.s));
+  if(live(x)){const a=el('a','',x.m.title);a.href=x.m.url;a.target='_blank';a.rel='noopener';const q=el('p');q.append(a);I.append(el('h4','','Source text'),el('p','doc','“'+x.m.quote+'”'),q,el('p','small',label(x)+'.'),el('p','small','If you used this source, cite it. Rewording alone is not enough.'))}
+  const w=el('div','seg'),f=el('button','go','Rewrite this paragraph');f.onclick=()=>{$('dIss').close();tab('H');humanise([p])};f.disabled=!$('stop').hidden;w.append(f);
+  if(live(x)){const g=el('button','','Ignore this source');g.onclick=()=>{S.ignored.push(norm(x.m.url));$('dIss').close();save();render()};w.append(g)}
+  I.append(w);if(!$('dIss').open)$('dIss').showModal();I.scrollTop=0}
 function live(x){return x.m&&!S.ignored.includes(norm(x.m.url))}
 function render(){
   const ss=S.paras.flatMap(p=>p.sents),ck=ss.filter(x=>x.checked),cw=ck.reduce((a,x)=>a+wc(x.s),0);
@@ -430,22 +476,34 @@ function render(){
   const maybe=ck.filter(x=>live(x)&&(!x.m.sure||x.m.soft)).length,el6=ss.filter(able).length,rest=left().length;
   const ap=S.paras.filter(p=>p.ai!=null),aw=ap.reduce((a,p)=>a+wc(p.text),0),ai=aw?Math.round(100*ap.filter(p=>p.ai>=FLAG).reduce((a,p)=>a+wc(p.text),0)/aw):null;
   const one={};hit.forEach(x=>{const k=norm(x.m.url);one[k]=(one[k]||0)+mw(x)});const top=cw?Math.round(100*Math.max(0,...Object.values(one))/cw):null;
-  $('tag').textContent=S.example?'Example report. Upload your own file to replace it.':'Report for '+S.name;
-  $('nCopy').textContent=sim==null?'–':sim+'%';$('tCopy').textContent=sim==null?'Similarity, not checked yet':'Similarity. '+Math.min(ck.length,el6)+' of '+el6+' sentences checked, '+hit.length+' matched'+(maybe?', '+maybe+' more to check by hand':'')+'.';
-  $('nAi').textContent=ai==null?'–':ai>0&&ai<20?'<20%':ai+'%';$('tAi').textContent=ai==null?S.priv||S.only?'AI writing, not checked in this mode':'AI writing, needs at least 40 words of text':'AI writing. '+(ai===0?'No paragraph had strong evidence.':ai<20?'Too little to be reliable. Treat as human.':'Share of text with strong evidence.')+(aw<300&&!S.example?' Under 300 words, so low confidence.':'');
+  $('tag').textContent=S.example?'Example report':S.name;
+  $('nCopy').textContent=sim==null?'–':sim+'%';$('tCopy').textContent=sim==null?'Not checked yet':Math.min(ck.length,el6)+' of '+el6+' sentences checked, '+hit.length+' matched'+(maybe?', '+maybe+' more to check by hand':'')+'. The line marks 30%.';
+  $('nAi').textContent=ai==null?'–':ai>0&&ai<20?'<20%':ai+'%';$('tAi').textContent=ai==null?S.priv||S.only?'Not checked in this mode':'Needs at least 40 words of text':(ai===0?'No paragraph had strong evidence.':ai<20?'Too little to be reliable. Treat as human.':'Share of text with strong evidence.')+(aw<300&&!S.example?' Under 300 words, so low confidence.':'');
   $('more').hidden=S.example||!ck.length&&!ap.length||!rest&&(S.only||!units().length)&&!(S.deep&&deepLeft().length)||S.only&&!rest;
+  $('gCopy').firstChild.style.width=(sim||0)+'%';$('gAi').firstChild.style.width=(ai||0)+'%';
   ieee({sim,top,ai,rest,ck:ck.length});
-  const D=$('doc');D.replaceChildren();
+  const nh=ap.filter(p=>p.ai>=FLAG).length,T=$('todo'),pl=(n,a,b)=>n+' '+(n===1?a:b),todo=(t,b,f)=>{const d=el('div'),k=el('button','',b);k.onclick=f;d.append(el('p','',t),k);T.append(d)};T.replaceChildren();
+  if(hit.length)todo(pl(hit.length,'sentence matches','sentences match')+' a source. Cite or rewrite.','Show',()=>{tab('R');go(0)});
+  if(nh)todo(pl(nh,'paragraph reads','paragraphs read')+' like AI.','Fix',()=>tab('H'));
+  if(maybe)todo(pl(maybe,'possible match','possible matches')+' to check by hand.','Show',()=>{tab('R');$('only').checked=true;$('only').onchange();go(0)});
+  if(!T.children.length&&ck.length&&!rest)T.append(el('p','','Nothing to fix in what was checked.'));
+  $('more').textContent='Finish the remaining '+(rest?pl(rest,'sentence','sentences'):'checks');
+  const by={};ss.filter(live).forEach(x=>(by[norm(x.m.url)]??=[]).push(x));
+  const G=Object.entries(by).sort((a,b)=>(one[b[0]]||0)-(one[a[0]]||0)||b[1].length-a[1].length),no={};G.forEach(([k],i)=>no[k]=i+1);
+  const D=$('doc');D.replaceChildren();marks=[];
+  const tap=(e,f)=>{e.tabIndex=0;e.setAttribute('role','button');e.onclick=f;e.onkeydown=v=>{if(v.key==='Enter'||v.key===' '){v.preventDefault();f()}}};
   for(const p of S.paras){
     if(p.head){D.append(el('h3','',p.text));continue}
     if(p.ref||p.skip){D.append(el('p','ref',p.text));continue}
-    const e=el('p',p.ai>=FLAG?'hot':'');p.sents.forEach(x=>{let i=0;for(const v of spans(x)){e.append(x.s.slice(i,v.a),el('mark',live(x)&&x.m.soft&&!x.l?'soft':'',x.s.slice(v.a,v.z)));i=v.z}e.append(x.s.slice(i),' ')});D.append(e);
-    if(p.ai!=null)D.append(el('p','why',(p.ai>=FLAG?'Strong AI evidence':p.ai>30?'Unclear, counted as human':'Reads human')+' ('+p.ai+'/100). '+p.why))}
-  const R=$('srcs');R.replaceChildren();const by={};ss.filter(live).forEach(x=>(by[norm(x.m.url)]??=[]).push(x));
-  const G=Object.entries(by).sort((a,b)=>b[1].length-a[1].length);
-  if(!G.length)R.append(el('p','small',S.noWeb?'Web search was not available.':ck.length?'No matching pages found in the sentences checked.':'Nothing checked yet.'));
-  for(const[k,xs]of G){const d=el('div','src'),m=xs[0].m,a=el('a','',m.title);a.href=m.url;a.target='_blank';a.rel='noopener';const h=el('p');h.append(a);d.append(h);
-    for(const x of xs)d.append(el('p','small',x.m.kind+(x.m.soft?', not counted':', '+x.m.pct+'% overlap')+(x.m.soft?'':x.m.quoted?', quoted and cited so not counted':!x.m.sure?', link not confirmed so not counted':'')+': “'+x.m.quote+'”'));
+    const hot=p.ai>=FLAG,e=el('p',hot?'hot':'');let any=hot;if(hot)marks.push({e,p});
+    p.sents.forEach(x=>{let i=0;const V=spans(x);V.forEach((v,q)=>{const m=el('mark',live(x)&&x.m.soft&&!x.l?'soft':'',x.s.slice(v.a,v.z));if(q===V.length-1&&live(x))m.append(el('sup','',no[norm(x.m.url)]));
+      if(!q){marks.push({e:m,x,p})}const me=marks.length-1;tap(m,()=>{cur=me;show()});any=true;e.append(x.s.slice(i,v.a),m);i=v.z});e.append(x.s.slice(i),' ')});
+    if(hot)e.append(el('span','why','Reads like AI ('+p.ai+'/100). '+p.why));if(any)e.classList.add('iss');D.append(e)}
+  cur=Math.min(cur,marks.length-1);nav();
+  const R=$('srcs');R.replaceChildren();
+  if(!G.length)R.append(el('p','small',S.noWeb?'Web search was not available.':ck.length?'No matching sources in the sentences checked.':'Nothing checked yet.'));
+  for(const[k,xs]of G){const d=el('div','src'),m=xs[0].m,a=el('a','',m.title);a.href=m.url;a.target='_blank';a.rel='noopener';const h=el('div','t');h.append(el('b','',no[k]),a,el('b','',one[k]?Math.max(1,Math.round(100*one[k]/cw))+'%':'Check'));d.append(h);
+    const q=el('details');q.append(el('summary','',pl(xs.length,'match','matches')));for(const x of xs)q.append(el('p','small',label(x)+': “'+x.m.quote+'”'));d.append(q);
     const b=el('button','','Ignore, this is mine or cited');b.onclick=()=>{S.ignored.push(k);save();render()};d.append(b);R.append(d)}
   if(S.ignored.length){const b=el('button','','Restore '+S.ignored.length+' ignored');b.onclick=()=>{S.ignored=[];save();render()};R.append(b)}
   const M=$('mOut');M.replaceChildren();for(const f of S.files||[]){const d=el('div','src');d.append(el('p','',f.name+': '+f.pct+'% of your draft matches'));f.ex.forEach(q=>d.append(el('p','small','“'+q+'”')));M.append(d)}
@@ -456,14 +514,14 @@ function render(){
 const current=()=>{const t=$('paste').value.trim();return t?{src:t,name:'Pasted text'}:pending},keyOf=t=>t.length+t.slice(0,200);
 $('mine').onchange=async e=>{const F=[...e.target.files];e.target.value='';const c=current();
   if(c&&S.key!==keyOf(c.src))S=makeDoc(c.src,c.name);
-  if(S.example){$('mMsg').textContent='Add your own draft at the top first.';return}
+  if(S.example){$('mMsg').textContent='Add your own paper first, with New check.';return}
   const all=S.paras.flatMap(p=>p.sents),T=all.map(x=>toks(x.s)),tot=T.reduce((a,t)=>a+t.length,0),bad=[];S.files??=[];
   for(const f of F){$('mMsg').textContent='Comparing '+f.name;
     try{const P=prints(words(await readFile(f)),6);let n=0;const ex=[];
       all.forEach((x,i)=>{const v=runs(T[i],P,6);if(!v.length)return;x.l=[...(x.l||[]),...v];v.forEach(y=>{n+=y.n;ex.push([y.n,x.s.slice(y.a,y.z)])})});
       S.files=S.files.filter(y=>y.name!==f.name);S.files.push({name:f.name,pct:Math.round(100*n/(tot||1)),ex:ex.sort((a,b)=>b[0]-a[0]).slice(0,5).map(y=>y[1])})}
     catch(err){bad.push(f.name+': '+(err.message||'could not be read'))}}
-  say('');$('mMsg').textContent=bad.length?bad.join(' '):'Compared. Runs of 6 or more matching words are highlighted.';save();render()};
+  say('');$('mMsg').textContent=bad.length?bad.join(' '):'Compared. Runs of 6 or more matching words are highlighted.';save();render();view('report')};
 
 /* ---------- humanise ---------- */
 const flagged=p=>!p.head&&!p.ref&&(p.ai>=FLAG||p.sents.some(live));
@@ -505,19 +563,22 @@ ${b.map(p=>S.paras.indexOf(p)+1+'. '+esc(p.text)+p.sents.filter(live).map(x=>'\n
   for(const x of Array.isArray(r)?r:[]){const p=S.paras[x.n-1];if(p&&b.includes(p)&&typeof x.text==='string'&&x.text.trim())p.neu=x.text.trim(),p.chg=''}
   await meaning(b.filter(p=>p.neu),sig)};
 const WEB=!!window.claude?.web;
-if(WEB)$('depth').value='papers';
+const MODES=[['full','Full check','Copied lines and AI writing, every sentence',1],['papers','Research papers only','72 million papers. No AI check.',0],['private','Private','Your own files and references. Nothing is sent.',0],['deep','Full check plus reworded copying','Also looks for copied ideas in new words. About twice the usage.',1],['30','Quick sample','30 sentences, for a first look',1]];
+for(const[v,t,d,c]of MODES){const l=el('label'),i=el('input');i.type='radio';i.name='mode';i.value=v;l.dataset.mode=v;l.append(i,el('b','',t),el('i','',c?(WEB?'API key':'Uses Claude'):'Free'),el('span','',d));i.onchange=()=>pick(v);$(v==='deep'||v==='30'?'modes2':'modes').append(l)}
+function pick(v){$('depth').value=v;document.querySelector('[data-mode="'+v+'"] input').checked=true;$('keyBox').hidden=!MODES.find(m=>m[0]===v)[3];if(S)est()}
+pick(WEB?'papers':'full');
 async function humanise(list){
-  if(WEB&&!$('apiKey').value.trim()){say(MSG.no_key);dz.scrollIntoView();return}
+  if(WEB&&!$('apiKey').value.trim()){pick('full');view('start');say('Humanise needs your Claude API key. Add it here, then open your last report.');$('apiKey').focus();return}
   if(!list.length){say('');$('pairs').prepend(el('p','','Nothing is flagged. Use “Humanise everything” if you still want a rewrite.'));return}
-  if(!await ready()){dz.scrollIntoView();return}
-  ctl=new AbortController;dz.scrollIntoView({block:'center'});
-  await work(batches(list,800,p=>wc(p.text)).map(b=>humJob(b,ctl.signal)),'Rewriting');$('vH').scrollIntoView()}
+  if(!await ready())return;
+  ctl=new AbortController;
+  await work(batches(list,800,p=>wc(p.text)).map(b=>humJob(b,ctl.signal)),'Rewriting')}
 $('hum').onclick=()=>humanise(body().filter(flagged));$('humAll').onclick=()=>humanise(body());
 function lost(a,b){const f=t=>t.match(/\[\d[\d,\s–-]*\]|\([^()]*(?:19|20)\d{2}[a-z]?\)|\d+(?:[.,]\d+)*%?|\b[A-Z][A-Z0-9-]+s?\b/g)||[];const B=f(b);return[...new Set(f(a))].filter(x=>!B.includes(x))}
 function pairs(){
   const P=$('pairs');P.replaceChildren();
   for(const p of body()){if(!p.neu&&!flagged(p))continue;
-    const d=el('div','pair'),r=el('div');d.append(el('div','old',p.text),r);
+    const d=el('div','pair'),r=el('div');const o=el('div','old');o.append(el('h4','','Original'),p.text);d.append(o,r);if(p.neu)r.append(el('h4','','Rewrite'));
     const one=el('button','',p.neu?'Try again':'Humanise this');one.dataset.one=1;one.disabled=!$('stop').hidden;one.onclick=()=>humanise([p]);
     const row=el('div','row');row.append(one);
     if(p.neu){const t=el('textarea');t.setAttribute('aria-label','Rewritten paragraph');t.value=p.neu;const w=el('p','warn'),chk=()=>{const l=lost(p.text,p.neu);w.textContent=[l.length?'Missing from the rewrite: '+l.join(', ')+'.':'',p.chg?'Meaning: '+p.chg:''].filter(Boolean).join(' ')};
@@ -529,7 +590,7 @@ $('cp').onclick=async()=>{try{await navigator.clipboard.writeText(full());$('cp'
 /* original block text -> final text, followed through re-checks */
 function edits(){const B=new Map;S.paras.forEach((p,i)=>{const k=p.b??'x'+i,e=B.get(k)||{o:[],n:[]};e.o.push(p.text);e.n.push(p.neu||p.text);B.set(k,e)});
   const old=new Map((S.edits||[]).map(([o,n])=>[n,o])),out=[];for(const e of B.values()){const o=e.o.join(' '),n=e.n.join(' '),a=old.get(o)||o;if(a!==n)out.push([a,n])}return out}
-$('use').onclick=()=>{const t=full(),d=makeDoc(t,S.name.replace(/ \(rewritten\)$/,'')+' (rewritten)');d.edits=edits();d.okey=S.okey||S.key;dz.scrollIntoView();check(d)};
+$('use').onclick=()=>{const t=full(),d=makeDoc(t,S.name.replace(/ \(rewritten\)$/,'')+' (rewritten)');d.edits=edits();d.okey=S.okey||S.key;check(d)};
 /* change only the edited paragraphs inside the person's own Word file */
 async function patchDocx(buf,E){
   await lib(at('jszip.min.js',CF+'jszip/3.10.1/jszip.min.js'));
@@ -615,16 +676,25 @@ let col=null;
 async function store(){if(!col||S.example||S.priv)return;const id='r'+hash(S.name+S.key),v={name:S.name,at:Date.now(),sum:$('nCopy').textContent+' similar, '+$('nAi').textContent+' AI',json:JSON.stringify(S)};
   try{await claudeDb.doc(col+'/'+id).set(v);hist()}catch(e){console.warn(e)}}
 let claudeDb=null;
-async function hist(){try{const q=await claudeDb.collection(col).orderBy('at','desc').limit(30).get(),L=$('hl');$('hist').hidden=!q.docs.length;
+async function hist(){try{const q=await claudeDb.collection(col).orderBy('at','desc').limit(30).get(),L=$('hl');$('hist').hidden=$('hOpen').hidden=!q.docs.length;
   L.replaceChildren(...q.docs.map(d=>{const v=d.data(),w=el('div','row');w.style.padding='8px 0';const o=el('button','',String(v.name)),x=el('button','','Delete');
-    o.onclick=()=>{try{S=JSON.parse(v.json);save();tab('R');render();$('tag').scrollIntoView()}catch{say('That report could not be opened.')}};
+    o.onclick=()=>{try{S=JSON.parse(v.json);save();tab('R');render();$('dHist').close();view('report');scrollTo(0,0)}catch{say('That report could not be opened.')}};
     x.onclick=async()=>{if(x.textContent==='Delete'){x.textContent='Delete for good?';return}try{await claudeDb.doc(col+'/'+d.id).delete();hist()}catch{x.textContent='Could not delete'}};
     w.append(o,el('span','small',new Date(v.at).toLocaleDateString()+', '+v.sum),x);return w}))}catch(e){console.warn(e)}}
 (async()=>{const u=await window.claude?.use?.('user');claudeDb=await window.claude?.use?.('db');if(!u||!claudeDb)return;const id=await u.id();if(!id)return;col='data/users/'+id;hist()})().catch(console.warn);
-$('clear').onclick=()=>{try{localStorage.removeItem(KEY)}catch{}S=example();render();say('Saved report cleared.')};
+$('clear').onclick=()=>{try{localStorage.removeItem(KEY)}catch{}S=example();render();$('dSet').close();view('start');lastBtn();say('Report cleared.')};
 try{S=JSON.parse(localStorage.getItem(KEY))}catch{}
 if(!S?.paras)S=example();
 disc();render();est();
+document.querySelectorAll('dialog').forEach(d=>{d.querySelector('.x').onclick=()=>d.close();d.onclick=e=>{if(e.target===d)d.close()}});
+$('set').onclick=()=>$('dSet').showModal();$('hOpen').onclick=()=>$('dHist').showModal();$('shut').onclick=()=>say('');
+$('fix').onclick=()=>{$('dSet').showModal();$('oaKey').focus()};
+const lastBtn=()=>{$('last').hidden=S.example;$('last').textContent='Open last report: '+S.name};lastBtn();
+$('new').onclick=()=>{lastBtn();view('start')};$('last').onclick=()=>view('report');
+$('eg').onclick=()=>{if(!S.example)S=example();cur=-1;render();tab('R');view('report')};
+try{$('paste').value=sessionStorage.getItem('dc-paste')||'';if($('paste').value){$('pd').open=true;est()}}catch{}
+$('paste').addEventListener('input',()=>{try{sessionStorage.setItem('dc-paste',$('paste').value)}catch{}});
+document.documentElement.dataset.view='start';
 window.claude?.use?.('sample').then(x=>sample=x);
 window.claude?.use?.('downloads').then(x=>{downloads=x;$('dl').hidden=!x});
 }
