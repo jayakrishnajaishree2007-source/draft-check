@@ -24,7 +24,10 @@ s.json=async p=>{calls++;return nums(p).map(([n,t])=>p.startsWith('Judge')||p.st
 s.limits=async()=>({webSearch:{maxSearches:5}});
 const snap=k=>({id:k.split('/').pop(),exists:!!DB[k],data:()=>DB[k]});
 const db={doc:k=>({set:async v=>{DB[k]=v},delete:async()=>{delete DB[k]}}),collection:c=>{const q={orderBy:()=>q,limit:()=>q,get:async()=>({docs:Object.keys(DB).filter(k=>k.startsWith(c+'/')).map(snap)})};return q}};
-window.claude={use:async n=>({sample:s,db,user:{id:async()=>'u1'},downloads:{save:async r=>{window.saved=[...new Uint8Array(await r.data.arrayBuffer())]}}})[n]||null}})()'''
+const mcp={callTool:async(s,t,a)=>{window.oa=(window.oa||0)+1;const u=new URL(a.url),one=u.searchParams.get('per_page')==='1',q=u.searchParams.get('filter').slice(16).split('|');if(window.noKey)return{payload:{rawHtml:'{}',metadata:{statusCode:429}}};
+ const hit=q.some(x=>/measured throughput on/.test(x)||/encrypt traffic/.test(x));const body={meta:{count:hit?2:0},results:hit&&!one?[{id:'https://openalex.org/W1',doi:'https://doi.org/10.1/x',title:'VPN study',publication_year:2019,abstract_inverted_index:{Virtual:[0]}}]:[]};
+ return{payload:null,content:[{type:'text',text:JSON.stringify({rawHtml:JSON.stringify(body),metadata:{statusCode:200}})}]}}};
+window.claude={use:async n=>({mcp:window.useMcp?mcp:null,sample:s,db,user:{id:async()=>'u1'},downloads:{save:async r=>{window.saved=[...new Uint8Array(await r.data.arrayBuffer())]}}})[n]||null}})()'''
 def done(g): g.wait_for_function("/^Done|limit/.test(msg.textContent)")
 with sync_playwright() as p:
     b=p.chromium.launch();x=b.new_context(viewport={'width':390,'height':844});g=x.new_page();err=[]
@@ -47,6 +50,11 @@ with sync_playwright() as p:
     # Word round trip
     up('w.docx');g.click('#run');done(g);g.click('#tabH');g.click('#humAll');g.wait_for_selector('.warn:not(:empty)');print(g.locator('.warn').first.inner_text())
     done(g);g.click('#dl');g.wait_for_function('window.saved');g.wait_for_timeout(200);print(g.inner_text('#dMsg'));z=docx.Document(io.BytesIO(bytes(g.evaluate('saved'))));print([q.text[:40] for q in z.paragraphs],len(z.tables),len(z.inline_shapes));assert z.paragraphs[1].text.startswith('New ') and len(z.tables)==1 and len(z.inline_shapes)==1 and z.paragraphs[1].runs[0].bold
+    # paper search, in its own page
+    h=x.new_page();h.on('pageerror',lambda e:err.append(str(e)));h.add_init_script('window.useMcp=1;window.noKey=1;');h.add_init_script(MOCK);h.goto('http://localhost/');h.evaluate('localStorage.clear()');h.reload();h.wait_for_selector('#oaD:visible')
+    h.select_option('#depth','papers');h.set_input_files('#file',str(O/'a.pdf'));h.wait_for_function("/Ready to check/.test(msg.textContent)");print(h.inner_text('#est'));h.click('#run');h.wait_for_function("/daily paper-search/.test(msg.textContent)")
+    h.evaluate('noKey=0');h.click('#run');h.wait_for_function("/^Done. Searched/.test(msg.textContent)");print('papers',h.evaluate('[oa,calls]'),h.inner_text('.scores'),h.inner_text('#srcs')[:260],h.locator('#doc mark').all_inner_texts()[:3]);assert h.evaluate('calls')==0
+    h.screenshot(path=str(O/'papers.png'));h.close()
     # accuracy test
     g.click('#tabT');w=' '.join(['plain human words about routers']*9)+'.';g.fill('#qH',w);g.fill('#qA','We delve '+w);g.fill('#qC',w);g.click('#qRun');g.wait_for_function("/^Done|could not/.test(qMsg.textContent)");print(g.inner_text('#qMsg'),g.inner_text('#qOut'))
     g.screenshot(path=str(O/'test.png'));g.click('#tabI');g.screenshot(path=str(O/'ieee.png'))

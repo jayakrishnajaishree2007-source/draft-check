@@ -3,6 +3,7 @@
 One-page plagiarism checker, AI-writing checker and humaniser for papers.
 
 - **Report:** checks every sentence against public web pages and links the sources. An optional second pass looks for reworded copying. Results are reused, so the same text gets the same score.
+- **Paper search:** looks for exact 8-word phrases in [OpenAlex](https://openalex.org), which has searchable full text for about 72 million papers (about 650,000 of them IEEE, January 2027). Needs the Firecrawl connector and a free OpenAlex key.
 - **AI writing:** flagged only when two readings agree. Short paragraphs are judged with their neighbours.
 - **Compare with my files:** finds runs of 6+ matching words against your own PDFs, in the browser.
 - **Humanise:** rewrites flagged parts, then checks for lost numbers, citations and changed meaning. Uploaded Word files keep their layout, images and tables.
@@ -16,14 +17,15 @@ One-page plagiarism checker, AI-writing checker and humaniser for papers.
 `index.html` is a Claude artifact. Ask Claude to publish it with `ocr-eng.json` as an artifact with these capabilities:
 
 ```json
-{"sample": {"webSearch": true}, "downloads": {}, "user": {}, "db": {}}
+{"sample": {"webSearch": true}, "downloads": {}, "user": {}, "db": {},
+ "mcp": {"servers": [{"server": "Firecrawl", "tools": ["firecrawl_scrape"]}]}}
 ```
 
 Opened as a plain web page (or on GitHub Pages), only file reading, **Compare with my files** and the citation check work. The web check, AI check and rewriting need Claude.
 
 ## Limits
 
-- Web search cannot see paywalled papers or the private Turnitin and iThenticate databases.
+- Most paywalled papers are covered by title and abstract only. Student papers and the private Turnitin and iThenticate databases are not covered.
 - AI scores are estimates, not proof.
 - Not affiliated with IEEE, Turnitin or iThenticate.
 
