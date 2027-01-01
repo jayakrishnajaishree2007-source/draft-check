@@ -248,7 +248,7 @@ const norm=u=>{try{const x=new URL(u);return x.hostname.replace(/^www\./,'')+x.p
 
 /* ---------- Claude ---------- */
 const MSG={no_key:'This check needs a Claude API key. Add it above, or choose “Research papers only”.',bad_key:'Anthropic did not accept that API key. Check it and try again.',no_credit:'Your Claude API account has no credit left.',not_granted:'Claude access was not allowed, so the check cannot run. Reload the page to be asked again.',rate_limited:'You have hit a Claude usage limit. Results so far are kept. Try again later.',sampling_disabled:'Claude is not available for this account.',session_expired:'Please sign in to Claude again.',web_search_unavailable:'Web search is not available here, so the similarity check could not run.',refused:'Claude declined to process part of this text.'};
-const FATAL=new Set(['not_granted','rate_limited','sampling_disabled','session_expired','cancelled','web_search_unavailable','not_declared','capability_disabled','oa_rate','oa_key','oa_con','no_key','bad_key','no_credit']);
+const FATAL=new Set(['not_granted','rate_limited','sampling_disabled','session_expired','cancelled','web_search_unavailable','not_declared','capability_disabled','oa_rate','oa_key','oa_con','oa_fc','no_key','bad_key','no_credit']);
 const esc=t=>t.replace(/<\/?(draft|voice)/gi,'');
 const parseObj=t=>{const i=t.search(/\{\s*"(checked|matches)"/),j=t.lastIndexOf('}');const o=JSON.parse(t.slice(i,j+1));if(!Array.isArray(o.checked))throw Error('no list of checked sentences');return o};
 async function pool(jobs,step){
@@ -301,11 +301,11 @@ ${b.map((x,i)=>i+1+'. '+esc(x.s)).join('\n')}
   b.forEach(x=>x.checked&&put(sk(x),{m:x.m,d:x.deep}))};
 /* ---------- OpenAlex: exact 8-word phrases inside full papers ---------- */
 let mcp=null;const oaKey=()=>$('oaKey').value.trim(),pk=x=>'p'+hash(x.s);
-const OA={rate:'The daily paper-search limit is used up. Add your free OpenAlex key, or try again tomorrow.',key:'OpenAlex did not accept that key. Check it and try again.',con:'Paper search needs your Firecrawl connector. Connect it in Claude, or untick paper search.'};
+const OA={rate:'OpenAlex’s free daily searches are used up. Results so far are kept. Add your free key under “Paper search key” for 10 times more, or continue tomorrow.',fc:'Firecrawl’s limit was reached, not OpenAlex’s. Results so far are kept. Use the website version, which does not need Firecrawl.',key:'OpenAlex did not accept that key. Check it and try again.',con:'Paper search needs your Firecrawl connector. Connect it in Claude, or untick paper search.'};
 async function oa(phr,n,sig){
   const q='https://api.openalex.org/works?filter=fulltext.search:'+phr.map(x=>encodeURIComponent('"'+x+'"')).join('%7C')+'&per_page='+n+'&select='+(n>1?'id,doi,title,publication_year,abstract_inverted_index':'id')+(oaKey()?'&api_key='+encodeURIComponent(oaKey()):'');
   let r;try{r=await mcp.callTool('Firecrawl','firecrawl_scrape',{url:q,formats:['rawHtml'],objective:'Check whether exact phrases from a draft appear in published papers'},{signal:sig})}
-  catch(e){const m=String(e?.message||'');if(/429|budget/i.test(m))throw{code:'oa_rate'};if(/40[13]|api.?key/i.test(m))throw{code:'oa_key'};if(['cancelled','rate_limited'].includes(e?.code))throw{code:e.code==='cancelled'?'cancelled':'oa_rate'};if(['tool_error','server_unavailable','upstream_error','response_too_large'].includes(e?.code))throw e;throw{code:'oa_con'}}
+  catch(e){const m=String(e?.message||'');if(/429|budget/i.test(m))throw{code:'oa_rate'};if(/40[13]|api.?key/i.test(m))throw{code:'oa_key'};if(['cancelled','rate_limited'].includes(e?.code))throw{code:e.code==='cancelled'?'cancelled':'oa_fc'};if(['tool_error','server_unavailable','upstream_error','response_too_large'].includes(e?.code))throw e;throw{code:'oa_con'}}
   let d=r.payload;if(!d?.rawHtml)for(const b of r.content||[])try{const j=JSON.parse(b.text);if(j.rawHtml){d=j;break}}catch{}
   const st=d?.metadata?.statusCode;if(st===429||/"error": ?"(rate|insufficient)/i.test(d?.rawHtml||''))throw{code:'oa_rate'};if(st===401||st===403)throw{code:'oa_key'};
   const h=String(d?.rawHtml||''),j=JSON.parse(h.slice(h.indexOf('{'),h.lastIndexOf('}')+1));if(!isFinite(j?.meta?.count))throw Error('no count');return j}
@@ -313,14 +313,23 @@ async function oa(phr,n,sig){
 function phrases(x){const T=toks(x.s),L=Math.min(8,T.length),best=(a,z)=>{let b=null;for(let i=a;i+L<=z;i++){const t=x.s.slice(T[i].a,T[i+L-1].z),v=T.slice(i,i+L).filter(y=>!STOP.has(y.w)).length-(/[\[(\d]/.test(t)?6:0);if(!b||v>b.v)b={t,v}}return b&&b.t.replace(/["“”|,:()[\]\\]/g,' ').replace(/\s+/g,' ').trim()};
   const h=T.length>>1;return T.length<16?[best(0,T.length)]:[best(0,h),best(h,T.length)]}
 const prose=i=>{const a=[];for(const[w,p]of Object.entries(i||{}))for(const k of p)a[k]=w;return a.join(' ')};
-const paperJob=(b,sig)=>async()=>{
-  const all=(await oa(b.flatMap(phrases),1,sig)).meta.count;
-  for(const x of b){if(all){const P=phrases(x),W=new Map;let common=false;
+/* One search covers 20 sentences. No match clears them all; a match is narrowed down by halves. */
+const clear=b=>b.forEach(x=>{x.w=[];x.pc=true;put(pk(x),{w:[]})});
+const paperJob=(b,sig,known)=>async()=>{
+  if(b.length===1)return lookUp(b,sig)();
+  if(!known){let n;try{n=(await oa(b.flatMap(phrases),1,sig)).meta.count}catch(e){if(FATAL.has(e?.code))throw e;n=-1}
+    if(!n)return clear(b);if(n<0)known=false}
+  const h=b.length>>1,a=b.slice(0,h),z=b.slice(h);let first=1;
+  if(a.length>1){try{first=(await oa(a.flatMap(phrases),1,sig)).meta.count}catch(e){if(FATAL.has(e?.code))throw e;first=-1}}
+  if(!first){clear(a);return paperJob(z,sig,known!==false)()}
+  await(a.length>1&&first<0?paperJob(a,sig):paperJob(a,sig,true))();
+  await paperJob(z,sig)()};
+const lookUp=(b,sig)=>async()=>{
+  for(const x of b){{const P=phrases(x),W=new Map;let common=false;
       for(const f of P){const j=await oa([f],25,sig);if(j.meta.count>300){common=true;continue}
         for(const w of j.results||[]){const o=W.get(w.id)||{w,f:[]};o.f.push(f);W.set(w.id,o)}}
       x.w=[...W.values()].map(({w,f})=>{const c=compare(x.s,prose(w.abstract_inverted_index));
         return{id:w.id,url:/^https:/.test(w.doi||'')?w.doi:w.id,title:(w.title||'Untitled paper')+(w.publication_year?' ('+w.publication_year+')':''),quote:f.join(' … '),pct:Math.max(c?.kind==='Copied'?c.pct:0,f.length===P.length?100:Math.min(100,Math.round(800/wc(x.s))))}});x.common=common&&!x.w.length}
-    else x.w=[];
     x.pc=true;put(pk(x),{w:x.w})}};
 /* like iThenticate, credit each sentence to the paper that matches most of the draft */
 function credit(){const A=S.paras.flatMap(p=>p.sents).filter(x=>x.w?.length),n={};A.forEach(x=>x.w.forEach(w=>n[w.id]=(n[w.id]||0)+w.pct));
@@ -382,7 +391,7 @@ async function check(doc,rest){
   let stop=false;
   if(pap){const A=S.paras.flatMap(p=>p.sents).filter(able);if(!$('fresh').checked)A.forEach(x=>{const c=!x.pc&&got(pk(x));if(c){x.w=c.w;x.pc=true}});
     const L=uniq(mode==='30'&&!rest?choose('30'):A).filter(x=>!x.pc);
-    const okp=!L.length||await work(batches(L,8,()=>1).map(b=>paperJob(b,ctl.signal)),'Searching 72 million papers');const note=$('msg').textContent;
+    const okp=!L.length||await work(batches(L,20,()=>1).map(b=>paperJob(b,ctl.signal)),'Searching 72 million papers');const note=$('msg').textContent;
     const M=new Map(A.filter(x=>x.pc).map(x=>[x.s,x]));A.forEach(x=>{const y=M.get(x.s);if(y&&y!==x){x.w=y.w;x.pc=true}});
     credit();A.forEach(x=>{if(x.pc&&(only||x.m?.sure&&x.m.pct>=80))x.checked=true});save();render();
     if(only||note.startsWith('Stopped')){keepC();store();if(okp)say('Done. Searched paper full text only, not the web, and AI writing was not checked.');$('tag').scrollIntoView();return}
@@ -405,7 +414,7 @@ const dz=$('drop');dz.ondragover=e=>{e.preventDefault();dz.classList.add('over')
 function est(){const t=$('paste').value.trim()||pending?.src;if(!t){$('est').textContent=WEB?'':'Runs on your own Claude usage.';return}
   const m=$('depth').value;if(m==='private'){$('est').textContent='Uses no Claude limit. Nothing leaves this browser.';return}
   const keep=S,fr=$('fresh').checked;S=makeDoc(t,'');
-  const ps=mcp&&($('oa').checked||m==='papers')?Math.ceil(uniq(S.paras.flatMap(p=>p.sents).filter(able)).filter(x=>fr||!got(pk(x))).length/8):0,pt=ps?' Paper search: '+ps+' or more '+(WEB?'searches':'Firecrawl credits')+', plus 1 or 2 per sentence in groups with a match.':'';
+  const ps=mcp&&($('oa').checked||m==='papers')?Math.ceil(uniq(S.paras.flatMap(p=>p.sents).filter(able)).filter(x=>fr||!got(pk(x))).length/20):0,pt=ps?' Paper search: '+ps+' or more '+(WEB?'searches':'Firecrawl credits')+', plus a few for each match.':'';
   if(m==='papers'){S=keep;$('est').textContent=mcp?(WEB?'Free.':'Uses no Claude limit.')+pt:OA.con;return}const k=Math.ceil(choose(m).filter(x=>fr||!got(sk(x))).length/per);const n=k*(m==='deep'?2:1)+batches(units().filter(u=>fr||!got(uk(u))),1200,u=>wc(u.text)).length;S=keep;
   $('est').textContent=n?'About '+n+(WEB?' Claude API requests, billed to your key.':' Claude requests from your own usage.')+(n>25?' This is heavy. If you hit a limit, results are kept and you can finish later.':''):'Already checked. Uses no Claude limit.';$('est').textContent+=pt}
 $('paste').oninput=$('depth').onchange=$('fresh').onchange=$('oa').onchange=est;

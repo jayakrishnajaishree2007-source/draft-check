@@ -25,7 +25,7 @@ s.limits=async()=>({webSearch:{maxSearches:5}});
 const snap=k=>({id:k.split('/').pop(),exists:!!DB[k],data:()=>DB[k]});
 const db={doc:k=>({set:async v=>{DB[k]=v},delete:async()=>{delete DB[k]}}),collection:c=>{const q={orderBy:()=>q,limit:()=>q,get:async()=>({docs:Object.keys(DB).filter(k=>k.startsWith(c+'/')).map(snap)})};return q}};
 const mcp={callTool:async(s,t,a)=>{window.oa=(window.oa||0)+1;const u=new URL(a.url),one=u.searchParams.get('per_page')==='1',q=u.searchParams.get('filter').slice(16).split('|');if(window.noKey)return{payload:{rawHtml:'{}',metadata:{statusCode:429}}};
- const hit=q.some(x=>/measured throughput on/.test(x)||/encrypt traffic/.test(x));const body={meta:{count:hit?2:0},results:hit&&!one?[{id:'https://openalex.org/W1',doi:'https://doi.org/10.1/x',title:'VPN study',publication_year:2019,abstract_inverted_index:{Virtual:[0]}}]:[]};
+ const hit=q.some(x=>/measured throughput on/.test(x)||/encrypt traffic|lab window/.test(x));const body={meta:{count:hit?2:0},results:hit&&!one?[{id:'https://openalex.org/W1',doi:'https://doi.org/10.1/x',title:'VPN study',publication_year:2019,abstract_inverted_index:{Virtual:[0]}}]:[]};
  return{payload:null,content:[{type:'text',text:JSON.stringify({rawHtml:JSON.stringify(body),metadata:{statusCode:200}})}]}}};
 window.claude={use:async n=>({mcp:window.useMcp?mcp:null,sample:s,db,user:{id:async()=>'u1'},downloads:{save:async r=>{window.saved=[...new Uint8Array(await r.data.arrayBuffer())]}}})[n]||null}})()'''
 def wait(q,rx):
@@ -60,8 +60,10 @@ with sync_playwright() as p:
     done(g);g.click('#dl');g.wait_for_function('window.saved');g.wait_for_timeout(200);print(g.inner_text('#dMsg'));z=docx.Document(io.BytesIO(bytes(g.evaluate('saved'))));print([q.text[:40] for q in z.paragraphs],len(z.tables),len(z.inline_shapes));assert z.paragraphs[1].text.startswith('New ') and len(z.tables)==1 and len(z.inline_shapes)==1 and z.paragraphs[1].runs[0].bold
     # paper search, in its own page
     h=x.new_page();h.on('pageerror',lambda e:err.append(str(e)));h.add_init_script('window.useMcp=1;window.noKey=1;');h.add_init_script(MOCK);h.goto('http://localhost/');h.evaluate('localStorage.clear()');h.reload();h.wait_for_selector('#oaD:visible')
-    h.select_option('#depth','papers');h.set_input_files('#file',str(O/'a.pdf'));h.wait_for_function("/Ready to check/.test(msg.textContent)");print(h.inner_text('#est'));h.click('#run');h.wait_for_function("/daily paper-search/.test(msg.textContent)")
+    h.select_option('#depth','papers');h.set_input_files('#file',str(O/'a.pdf'));h.wait_for_function("/Ready to check/.test(msg.textContent)");print(h.inner_text('#est'));h.click('#run');h.wait_for_function("/daily searches/.test(msg.textContent)")
     h.evaluate('noKey=0');h.click('#run');h.wait_for_function("/^Done. Searched/.test(msg.textContent)");print('papers',h.evaluate('[oa,calls]'),h.inner_text('.scores'),h.inner_text('#srcs')[:260],h.locator('#doc mark').all_inner_texts()[:3]);assert h.evaluate('calls')==0
+    txt=' '.join(('We measured throughput on router number %s beside the old lab window today.' if i in(3,4,47) else 'Nobody at stall %s sold fresh mango juice to the tired bus drivers today.')%(chr(65+i//26)+chr(97+i%26)+'x') for i in range(60))
+    h.fill('#paste',txt);h.check('#fresh');h.evaluate('()=>{window.oa=0}');h.click('#run');h.wait_for_function("/^Done. Searched/.test(msg.textContent)");n=h.evaluate('()=>window.oa');got=h.inner_text('#tCopy');print('60 sentences, 3 copied:',n,'searches;',got);assert '3 matched' in got and '60 of 60' in got and n<30
     h.screenshot(path=str(O/'papers.png'));h.close()
     # plain website, no Claude
     q=x.new_page();q.on('pageerror',lambda e:err.append(str(e)));seen=[]
