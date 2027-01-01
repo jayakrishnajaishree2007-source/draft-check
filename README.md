@@ -2,17 +2,21 @@
 
 One-page plagiarism checker, AI-writing checker and humaniser for papers.
 
-- **Report:** checks every sentence against public web pages and links the sources. AI writing is flagged only when two readings agree.
+- **Report:** checks every sentence against public web pages and links the sources. An optional second pass looks for reworded copying. Results are reused, so the same text gets the same score.
+- **AI writing:** flagged only when two readings agree. Short paragraphs are judged with their neighbours.
 - **Compare with my files:** finds runs of 6+ matching words against your own PDFs, in the browser.
-- **Humanise:** rewrites flagged parts, keeps citations and numbers, exports to Word.
-- **IEEE:** similarity limits, citation and reference check, AI disclosure text.
+- **Humanise:** rewrites flagged parts, then checks for lost numbers, citations and changed meaning. Uploaded Word files keep their layout, images and tables.
+- **IEEE:** similarity limits, numbered and author-year reference checks, AI disclosure text.
+- **Test:** measures accuracy on your own labelled samples and sets the strictness.
+- **Private mode:** local comparison and reference checks only. Nothing is sent or saved online.
+- Reads two-column and scanned PDFs (English).
 
 ## Run it
 
-`index.html` is a Claude artifact. Ask Claude to publish it as an artifact with these capabilities:
+`index.html` is a Claude artifact. Ask Claude to publish it with `ocr-eng.json` as an artifact with these capabilities:
 
 ```json
-{"sample": {"webSearch": true}, "downloads": {}}
+{"sample": {"webSearch": true}, "downloads": {}, "user": {}, "db": {}}
 ```
 
 Opened as a plain web page (or on GitHub Pages), only file reading, **Compare with my files** and the citation check work. The web check, AI check and rewriting need Claude.
@@ -28,11 +32,11 @@ Opened as a plain web page (or on GitHub Pages), only file reading, **Compare wi
 `tests/test_app.py` runs the page in Chromium with stand-in Claude replies:
 
 ```sh
-pip install playwright reportlab && playwright install chromium
-npm pack pdfjs-dist@3.11.174 mammoth@1.8.0 docx@8.5.0
+pip install playwright reportlab pillow python-docx && playwright install chromium
+npm pack pdfjs-dist@3.11.174 mammoth@1.8.0 docx@8.5.0 jszip@3.10.1 tesseract.js@5.1.1 tesseract.js-core@5.1.1
 python tests/test_app.py
 ```
 
 ## Credits
 
-Writing rules adapted from [blader/humanizer](https://github.com/blader/humanizer). File comparison follows the approach in [blingenf/copydetect](https://github.com/blingenf/copydetect). Both MIT, see `THIRD_PARTY_LICENSES`.
+Writing rules adapted from [blader/humanizer](https://github.com/blader/humanizer). File comparison follows the approach in [blingenf/copydetect](https://github.com/blingenf/copydetect). Both MIT, see `THIRD_PARTY_LICENSES`. `ocr-eng.json` holds the English Tesseract language data (Apache-2.0).

@@ -1,34 +1,54 @@
-import json,pathlib,tarfile
+"""Runs the page in Chromium with stand-in Claude replies. See README for setup."""
+import io,pathlib,tarfile,zipfile
 from playwright.sync_api import sync_playwright
-from reportlab.platypus import SimpleDocTemplate,Paragraph,Spacer
+from reportlab.platypus import BaseDocTemplate,SimpleDocTemplate,PageTemplate,Frame,Paragraph,Spacer
 from reportlab.lib.styles import getSampleStyleSheet
-H=pathlib.Path(__file__).resolve().parents[1];(H/'tests/out').mkdir(exist_ok=True);s=getSampleStyleSheet()
-A="Virtual private networks encrypt traffic between two endpoints over a shared network such as the public internet [1]. The latency rose by 12.5% in our tests, as Kumar et al. reported earlier. We measured throughput on three routers during the same afternoon and repeated each run five times to reduce noise in the results."
-def foot(c,d): c.drawString(200,20,f"Journal of Nets page {d.page}")
-SimpleDocTemplate(str(H/'tests/out/a.pdf')).build([x for i in range(12) for x in (Paragraph(f"Section {i} overview",s['Heading2']),Paragraph(A.replace('three',f'{i+3}'),s['Normal']),Spacer(1,10))]+[Paragraph("References",s['Heading2']),Paragraph("[1] A. Author, Some paper, 2020.",s['Normal'])],onFirstPage=foot,onLaterPages=foot)
+from reportlab.lib.pagesizes import A4
+from reportlab.pdfgen import canvas
+from PIL import Image,ImageDraw,ImageFont
+import docx
+H=pathlib.Path(__file__).resolve().parents[1];O=H/'tests/out';O.mkdir(exist_ok=True);st=getSampleStyleSheet()
+A="Virtual private networks encrypt traffic between two endpoints over a shared network such as the public internet [1]. The latency rose by 12.5% in our tests, as Kumar et al. reported earlier. We measured throughput on {n} routers during the same afternoon and repeated each run five times to reduce noise in the results."
+def body(k): return [x for i in range(k) for x in (Paragraph(f"Section {i} overview",st['Heading2']),Paragraph(A.format(n=i+3),st['Normal']),Spacer(1,10))]+[Paragraph("References",st['Heading2']),Paragraph("[1] A. Author, Some paper, 2020.",st['Normal'])]
+SimpleDocTemplate(str(O/'a.pdf')).build(body(12))
+d=BaseDocTemplate(str(O/'two.pdf'),pagesize=A4);d.addPageTemplates(PageTemplate(frames=[Frame(40,40,250,760),Frame(305,40,250,760)]));d.build(body(16))
+im=Image.new('RGB',(1240,1754),'white');g=ImageDraw.Draw(im);f=ImageFont.load_default(30)
+for i,l in enumerate(["This page is a scan of a printed report.","The router dropped packets when the","buffer reached its limit at noon, and","we repeated the run on a second device."]): g.text((120,200+i*50),l,'black',font=f)
+im.save(O/'s.png');c=canvas.Canvas(str(O/'scan.pdf'),pagesize=A4);c.drawImage(str(O/'s.png'),0,0,*A4);c.save()
+D=docx.Document();D.add_heading('My paper',0);p=D.add_paragraph();p.add_run(A.format(n=3)[:60]).bold=True;p.add_run(A.format(n=3)[60:]);t=D.add_table(1,2);t.cell(0,0).text='Router';D.add_picture(str(O/'s.png'),width=docx.shared.Inches(2));D.save(O/'w.docx')
 def rd(t,p): return tarfile.open(H/t).extractfile('package/'+p).read()
-L={'pdf.min.js':rd('pdfjs-dist-3.11.174.tgz','build/pdf.min.js'),'pdf.worker.min.js':rd('pdfjs-dist-3.11.174.tgz','build/pdf.worker.min.js'),'index.umd.js':rd('docx-8.5.0.tgz','build/index.umd.js'),'mammoth.browser.min.js':rd('mammoth-1.8.0.tgz','mammoth.browser.min.js')}
-MOCK='''(()=>{const nums=p=>[...p.split('<draft>').pop().matchAll(/^(\\d+)\\. (.*)$/gm)].map(m=>[+m[1],m[2]]);window.calls=0;
-const s=async(p)=>{calls++;if(calls==4&&!window.lim){window.lim=1;throw{code:'rate_limited'}}const N=nums(p),a=N[0];return{text:'Found {x}:\\n'+JSON.stringify({checked:N.map(x=>x[0]),matches:[{n:a[0],url:'https://ex.org/p',title:'<img src=x onerror=alert(1)>',quote:a[1]}]}),sources:[{url:'https://ex.org/p',title:'x'}]}};
-s.json=async p=>nums(p).map(([n,t])=>p.startsWith('Judge')?{n,score:n%4?80:20,why:'first'}:p.startsWith('You review')?{n,score:n%3?30:85,why:'second'}:{n,text:'New '+t.replace('12.5%','some')});
+L={'pdf.min.js':('pdfjs-dist-3.11.174.tgz','build/pdf.min.js'),'pdf.worker.min.js':('pdfjs-dist-3.11.174.tgz','build/pdf.worker.min.js'),'index.umd.js':('docx-8.5.0.tgz','build/index.umd.js'),'mammoth.browser.min.js':('mammoth-1.8.0.tgz','mammoth.browser.min.js'),'jszip.min.js':('jszip-3.10.1.tgz','dist/jszip.min.js'),'tesseract.min.js':('tesseract.js-5.1.1.tgz','dist/tesseract.min.js'),'worker.min.js':('tesseract.js-5.1.1.tgz','dist/worker.min.js')}
+MOCK='''(()=>{const nums=p=>[...p.split('<draft>').pop().matchAll(/^(\\d+)\\. (.*)$/gm)].map(m=>[+m[1],m[2]]);window.calls=0;const DB=window.DB={};
+const s=async(p)=>{calls++;if(calls==2&&!window.lim){window.lim=1;throw{code:'rate_limited'}}const N=nums(p),a=N[0],deep=p.startsWith('Find out');return{text:'Found {x}:\\n'+JSON.stringify({checked:N.map(x=>x[0]),matches:[{n:a[0],url:'https://ex.org/p',title:'<img src=x onerror=alert(1)>',quote:deep?'entirely other wording':a[1]}]}),sources:[{url:'https://ex.org/p',title:'x'}]}};
+s.json=async p=>{calls++;return nums(p).map(([n,t])=>p.startsWith('Judge')||p.startsWith('You review')?{n,score:/delve/.test(t)?90:20,why:'why'}:p.startsWith('Compare')?{n,change:'the latency figure was dropped'}:{n,text:'New '+t.replace('12.5%','some')})};
 s.limits=async()=>({webSearch:{maxSearches:5}});
-window.claude={use:async n=>n=='sample'?s:n=='downloads'?{save:async r=>{window.saved=[r.filename,r.data.size]}}:null}})()'''
+const snap=k=>({id:k.split('/').pop(),exists:!!DB[k],data:()=>DB[k]});
+const db={doc:k=>({set:async v=>{DB[k]=v},delete:async()=>{delete DB[k]}}),collection:c=>{const q={orderBy:()=>q,limit:()=>q,get:async()=>({docs:Object.keys(DB).filter(k=>k.startsWith(c+'/')).map(snap)})};return q}};
+window.claude={use:async n=>({sample:s,db,user:{id:async()=>'u1'},downloads:{save:async r=>{window.saved=[...new Uint8Array(await r.data.arrayBuffer())]}}})[n]||null}})()'''
+def done(g): g.wait_for_function("/^Done|limit/.test(msg.textContent)")
 with sync_playwright() as p:
-    b=p.chromium.launch();c=b.new_context(viewport={'width':390,'height':844});g=c.new_page();err=[]
-    g.on('pageerror',lambda e:err.append(str(e)));g.on('console',lambda m:m.type=='error' and err.append(m.text))
+    b=p.chromium.launch();x=b.new_context(viewport={'width':390,'height':844});g=x.new_page();err=[]
+    g.on('pageerror',lambda e:err.append(str(e)))
     def route(r):
-        n=r.request.url.split('/')[-1]
-        if n in L:r.fulfill(body=L[n],content_type='text/javascript',headers={'access-control-allow-origin':'*'})
-        elif r.request.url.startswith('http://app'):r.fulfill(body=(H/'index.html').read_text(),content_type='text/html')
+        u=r.request.url;n=u.split('/')[-1];h={'access-control-allow-origin':'*'}
+        if n in L:r.fulfill(body=rd(*L[n]),content_type='text/javascript',headers=h)
+        elif n.startswith('tesseract-core'):r.fulfill(body=rd('tesseract.js-core-5.1.1.tgz',n),content_type='text/javascript',headers=h)
+        elif u.startswith('http://localhost'):r.fulfill(body=(H/(n or 'index.html')).read_bytes(),content_type='application/json' if n.endswith('json') else 'text/html')
         else:r.abort()
-    g.route('**/*',route);g.add_init_script(MOCK);g.goto('http://app/')
-    g.screenshot(path=str(H/'tests/out/1.png'),full_page=True)
-    g.set_input_files('#file',str(H/'tests/out/a.pdf'));g.wait_for_function("/Ready/.test(msg.textContent)",timeout=20000)
-    print(g.inner_text('#msg'),g.inner_text('#est'))
-    pathlib.Path(H/'tests/out/old report.txt').write_text('My earlier report. Nothing else here matches at all. We measured throughput on 3 routers during the same afternoon, then left.')
-    g.set_input_files('#mine',[str(H/'tests/out/old report.txt')]);g.wait_for_function("/Compared/.test(mMsg.textContent)");print(g.inner_text('#mOut'),'| marks',g.locator('#doc mark').all_inner_texts()[:3],'calls',g.evaluate('calls'))
-    g.click('#run');g.wait_for_function("/limit/.test(msg.textContent)");print(g.inner_text('#sCopy'));g.click('#more');g.wait_for_function("msg.textContent=='Done.'");print('more visible',g.is_visible('#more'));g.click('#tabI');g.screenshot(path=str(H/'tests/out/3.png'));g.click('#tabR');print('kept',g.inner_text('#mOut')[:60]);g.locator('#mine').evaluate('e=>e.parentNode.scrollIntoView()');g.screenshot(path=str(H/'tests/out/4.png'))
-    print(g.inner_text('.scores'));print(g.inner_text('#doc')[:900]);print(g.inner_text('#doc')[-120:]);
-    g.click('#tabH');g.click('#hum');g.wait_for_function("msg.textContent=='Done.'");g.wait_for_timeout(300)
-    print(g.locator('.warn').first.inner_text());g.click('#dl');g.wait_for_function('window.saved');print(g.evaluate('saved'),g.evaluate('document.documentElement.scrollWidth'))
-    g.screenshot(path=str(H/'tests/out/2.png'));g.reload();print(g.inner_text('#tag'));print(err)
+    x.route('**/*',route);g.add_init_script(MOCK);g.goto('http://localhost/')
+    def up(f): g.set_input_files('#file',str(O/f));g.wait_for_function("/Ready to check|could not|No readable/.test(msg.textContent)",timeout=90000);return g.inner_text('#msg')
+    # private mode: text order, no calls
+    g.select_option('#depth','private');print('two:',up('two.pdf'));g.click('#run');t=g.inner_text('#doc');assert t.count('repeated each run five times to reduce noise in the results.')==16,t[:600];assert g.evaluate('calls')==0
+    print('scan:',up('scan.pdf'));g.click('#run');t=g.inner_text('#doc');print(t);assert 'buffer reached its limit' in t
+    # full check, limit, resume, cache
+    g.select_option('#depth','deep');up('a.pdf');g.click('#run');done(g);assert g.is_visible('#more');g.click('#more');done(g);g.wait_for_function("more.hidden");print(g.inner_text('.scores'));assert g.locator('mark.soft').count()
+    n=g.evaluate('calls');s1=g.inner_text('.scores');up('a.pdf');print(g.inner_text('#est'));g.click('#run');g.wait_for_function("/saved results/.test(msg.textContent)");assert g.evaluate('calls')==n and g.inner_text('.scores')==s1
+    print('history:',g.inner_text('#hist summary'),g.evaluate('Object.keys(DB)'))
+    # Word round trip
+    up('w.docx');g.click('#run');done(g);g.click('#tabH');g.click('#humAll');g.wait_for_selector('.warn:not(:empty)');print(g.locator('.warn').first.inner_text())
+    done(g);g.click('#dl');g.wait_for_function('window.saved');g.wait_for_timeout(200);print(g.inner_text('#dMsg'));z=docx.Document(io.BytesIO(bytes(g.evaluate('saved'))));print([q.text[:40] for q in z.paragraphs],len(z.tables),len(z.inline_shapes));assert z.paragraphs[1].text.startswith('New ') and len(z.tables)==1 and len(z.inline_shapes)==1 and z.paragraphs[1].runs[0].bold
+    # accuracy test
+    g.click('#tabT');w=' '.join(['plain human words about routers']*9)+'.';g.fill('#qH',w);g.fill('#qA','We delve '+w);g.fill('#qC',w);g.click('#qRun');g.wait_for_function("/^Done|could not/.test(qMsg.textContent)");print(g.inner_text('#qMsg'),g.inner_text('#qOut'))
+    g.screenshot(path=str(O/'test.png'));g.click('#tabI');g.screenshot(path=str(O/'ieee.png'))
+    g.fill('#paste','As shown before (Kumar et al., 2020), the tunnel is slower than a direct link in most cases.\n\nReferences\n\nSmith J. Another paper. 2019.');g.select_option('#depth','private');g.click('#run');g.click('#tabI');print(g.inner_text('#ieee'))
+    w=g.evaluate('document.documentElement.scrollWidth');assert w==390,w;assert not err,err;print('ALL OK')
